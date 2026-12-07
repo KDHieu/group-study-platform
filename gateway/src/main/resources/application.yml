@@ -27,6 +27,17 @@ spring:
 
                 allow-credentials: true
 
+  # GSS-30: Dedicated Rate Limiting Redis
+  data:
+    redis:
+      host: ${RATE_LIMIT_REDIS_HOST:localhost}
+      port: ${RATE_LIMIT_REDIS_PORT:6379}
+      connect-timeout: 200ms
+      timeout: 200ms
+
+      repositories:
+        enabled: false
+
 services:
   backend:
     url: ${BACKEND_URL:http://localhost:8081}
