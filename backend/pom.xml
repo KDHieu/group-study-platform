@@ -6,7 +6,7 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>4.1.1</version>
-        <relativePath/> <!-- lookup parent from repository -->
+        <relativePath/>
     </parent>
     <groupId>com.grouplearning</groupId>
     <artifactId>backend</artifactId>
@@ -24,7 +24,6 @@
         <connection/>
         <developerConnection/>
         <tag/>
-        <url/>
     </scm>
 
     <properties>
@@ -137,7 +136,6 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-
                 <configuration>
                     <jvmArguments>
                         -Duser.timezone=Asia/Ho_Chi_Minh
@@ -157,5 +155,4 @@
             </plugin>
         </plugins>
     </build>
-
 </project>

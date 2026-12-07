@@ -13,6 +13,16 @@ spring:
   jpa:
     open-in-view: false
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 200ms
+      timeout: 200ms
+
+      repositories:
+        enabled: false
+
   web:
     error:
       include-message: never
@@ -37,6 +47,10 @@ app:
     public-url: ${LIVEKIT_PUBLIC_URL:ws://localhost:7880}
     api-key: ${LIVEKIT_API_KEY:devkey}
     api-secret: ${LIVEKIT_API_SECRET:secret}
+
+  # GSS-29: Cache-Aside
+  cache:
+    enabled: ${CACHE_ENABLED:false}
 
 services:
   backend:

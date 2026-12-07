@@ -12,8 +12,6 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
 
-
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -23,6 +21,31 @@ services:
         - pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-group_learning}
       interval: 5s
       timeout: 5s
+      retries: 10
+
+  # GSS-29: Redis cache
+  redis:
+    image: redis:7-alpine
+    container_name: group-study-redis
+
+    command:
+      - redis-server
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 5s
+      timeout: 3s
       retries: 10
 
   minio:
@@ -75,6 +98,11 @@ services:
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: secret
 
+      # GSS-29: Cache-Aside
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
     ports:
       - "${BACKEND_PORT:-8081}:8081"
 
@@ -84,7 +112,9 @@ services:
       minio:
         condition: service_started
       livekit:
-          condition: service_started
+        condition: service_started
+      redis:
+        condition: service_started
 
   gateway:
     build:
@@ -108,10 +138,12 @@ services:
   livekit:
     image: livekit/livekit-server:latest
     command: --dev --bind 0.0.0.0
+
     ports:
       - "7880:7880"
       - "7881:7881"
       - "7882:7882/udp"
+
     restart: unless-stopped
 
   frontend:
