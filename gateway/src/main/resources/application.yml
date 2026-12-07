@@ -8,10 +8,12 @@ spring:
         webflux:
           globalcors:
             add-to-simple-url-handler-mapping: true
+
             cors-configurations:
               '[/**]':
                 allowed-origin-patterns:
                   - "http://localhost:*"
+
                 allowed-methods:
                   - GET
                   - POST
@@ -19,9 +21,25 @@ spring:
                   - PATCH
                   - DELETE
                   - OPTIONS
+
                 allowed-headers:
                   - "*"
+
+                exposed-headers:
+                  - Retry-After
+
                 allow-credentials: true
+
+  # GSS-30: Dedicated Rate Limiting Redis
+  data:
+    redis:
+      host: ${RATE_LIMIT_REDIS_HOST:localhost}
+      port: ${RATE_LIMIT_REDIS_PORT:6379}
+      connect-timeout: 200ms
+      timeout: 200ms
+
+      repositories:
+        enabled: false
 
 services:
   backend:
@@ -30,3 +48,33 @@ services:
 
 server:
   port: ${SERVER_PORT:8080}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-key-change-me-1234567890}
+
+  # GSS-30: Throttling policies
+  throttling:
+    enabled: ${THROTTLING_ENABLED:false}
+
+    global:
+      rate: ${THROTTLING_GLOBAL_RATE:300}
+      burst: ${THROTTLING_GLOBAL_BURST:100}
+
+    user:
+      rate: ${THROTTLING_USER_RATE:10}
+      burst: ${THROTTLING_USER_BURST:20}
+
+    anonymous:
+      rate: ${THROTTLING_ANONYMOUS_RATE:5}
+      burst: ${THROTTLING_ANONYMOUS_BURST:10}
+
+    login:
+      rate: ${THROTTLING_LOGIN_RATE:2}
+      burst: ${THROTTLING_LOGIN_BURST:5}
+
+    register:
+      rate: ${THROTTLING_REGISTER_RATE:1}
+      burst: ${THROTTLING_REGISTER_BURST:3}
+
+    redis-timeout-ms: ${THROTTLING_REDIS_TIMEOUT_MS:500}
