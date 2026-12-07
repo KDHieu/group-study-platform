@@ -1,0 +1,62 @@
+{
+  "run_id": "26e013787d",
+  "source_commit": "852aa6e05965787a4a9bf0bd926771f13ee85231",
+  "backend_sha256": "76e02feacbcacde12bd8be6ce1b0a4e468b9c4e316590af19aba393b7097901d",
+  "gateway_sha256": "a0a08c09f02aafa10a59410d2b319b00caa7adb35dea54c6ec789e139a9fccdf",
+  "benchmark_sha256": "6992886d36aff9465e084fd2c350c5c9e5d9e918120dba388dd3c28f12e499f5",
+  "cpu_model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "logical_cpus": 4,
+  "cpu_affinity": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "ram_bytes": 33658146816,
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+  "cgroup": {
+    "cpu.max": "400000 100000",
+    "memory.max": "32212254720",
+    "cpuset.cpus.effective": "0-3"
+  },
+  "java": "openjdk version \"21.0.12.1\" 2026-08-18\nOpenJDK Runtime Environment (build 21.0.12.1+1-1-24.04.4-Ubuntu)\nOpenJDK 64-Bit Server VM (build 21.0.12.1+1-1-24.04.4-Ubuntu, mixed mode, sharing)",
+  "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "postgres_settings": "effective_cache_size=5242888kB\nmax_connections=100\nshared_buffers=163848kB\nsynchronous_commit=on\nwork_mem=4096kB",
+  "requests_version": "2.34.2",
+  "psutil_version": "5.9.5",
+  "workload": {
+    "group_discovery": 20,
+    "user_search": 15,
+    "my_groups": 10,
+    "friends": 10,
+    "message_history": 15,
+    "send_message": 10,
+    "daily_challenge": 10,
+    "profile": 10
+  },
+  "seed": 314159,
+  "backend_heap": "256m-512m",
+  "gateway_heap": "128m-256m",
+  "jvm_active_processors": 2,
+  "sql_logging": false,
+  "pilot": false,
+  "levels": [
+    1,
+    10,
+    25,
+    50,
+    100
+  ],
+  "repetitions": 3,
+  "warmup_seconds": 30,
+  "measurement_seconds": 60,
+  "warmup_read_only": true,
+  "dataset_counts": {
+    "users": 100,
+    "study_groups": 20,
+    "group_members": 100,
+    "direct_messages": 500,
+    "daily_challenges": 1
+  },
+  "challenge_date": "2026-12-07"
+}
