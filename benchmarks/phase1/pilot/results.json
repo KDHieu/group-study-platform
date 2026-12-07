@@ -1,0 +1,308 @@
+[
+  {
+    "requests": 857,
+    "successful": 857,
+    "errors": 0,
+    "duration_seconds": 10.007,
+    "throughput_rps": 85.64,
+    "successful_rps": 85.64,
+    "error_rate_percent": 0.0,
+    "mean_ms": 11.65,
+    "p95_ms": 16.94235699994806,
+    "p99_ms": 20.360138000000916,
+    "status_distribution": {
+      "200": 773,
+      "201": 84
+    },
+    "operations": {
+      "group_discovery": {
+        "requests": 171,
+        "successful": 171,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 17.088,
+        "successful_rps": 17.088,
+        "error_rate_percent": 0.0,
+        "mean_ms": 11.333,
+        "p95_ms": 15.538381999931516,
+        "p99_ms": 19.85784999999396,
+        "status_distribution": {
+          "200": 171
+        }
+      },
+      "user_search": {
+        "requests": 129,
+        "successful": 129,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 12.891,
+        "successful_rps": 12.891,
+        "error_rate_percent": 0.0,
+        "mean_ms": 11.314,
+        "p95_ms": 15.018701000030887,
+        "p99_ms": 19.176238999989437,
+        "status_distribution": {
+          "200": 129
+        }
+      },
+      "my_groups": {
+        "requests": 83,
+        "successful": 83,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 8.294,
+        "successful_rps": 8.294,
+        "error_rate_percent": 0.0,
+        "mean_ms": 10.496,
+        "p95_ms": 14.011743000082788,
+        "p99_ms": 15.456169999993108,
+        "status_distribution": {
+          "200": 83
+        }
+      },
+      "friends": {
+        "requests": 89,
+        "successful": 89,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 8.894,
+        "successful_rps": 8.894,
+        "error_rate_percent": 0.0,
+        "mean_ms": 9.176,
+        "p95_ms": 11.44097700000657,
+        "p99_ms": 13.851243999965845,
+        "status_distribution": {
+          "200": 89
+        }
+      },
+      "message_history": {
+        "requests": 131,
+        "successful": 131,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 13.091,
+        "successful_rps": 13.091,
+        "error_rate_percent": 0.0,
+        "mean_ms": 13.47,
+        "p95_ms": 17.955358999984128,
+        "p99_ms": 24.103898000021218,
+        "status_distribution": {
+          "200": 131
+        }
+      },
+      "send_message": {
+        "requests": 84,
+        "successful": 84,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 8.394,
+        "successful_rps": 8.394,
+        "error_rate_percent": 0.0,
+        "mean_ms": 18.291,
+        "p95_ms": 20.957703000021866,
+        "p99_ms": 165.60852899999645,
+        "status_distribution": {
+          "201": 84
+        }
+      },
+      "daily_challenge": {
+        "requests": 85,
+        "successful": 85,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 8.494,
+        "successful_rps": 8.494,
+        "error_rate_percent": 0.0,
+        "mean_ms": 11.25,
+        "p95_ms": 14.694410999936736,
+        "p99_ms": 18.42545399995288,
+        "status_distribution": {
+          "200": 85
+        }
+      },
+      "profile": {
+        "requests": 85,
+        "successful": 85,
+        "errors": 0,
+        "duration_seconds": 10.007,
+        "throughput_rps": 8.494,
+        "successful_rps": 8.494,
+        "error_rate_percent": 0.0,
+        "mean_ms": 7.545,
+        "p95_ms": 9.525101999997787,
+        "p99_ms": 12.811035000027005,
+        "status_distribution": {
+          "200": 85
+        }
+      }
+    },
+    "average_host_cpu_percent": 53.25555555555555,
+    "peak_host_cpu_percent": 60.0,
+    "average_backend_cpu_percent": 133.06666666666666,
+    "peak_backend_cpu_percent": 159.9,
+    "average_gateway_cpu_percent": 51.84444444444444,
+    "peak_gateway_cpu_percent": 67.9,
+    "average_backend_rss_mb": 548.2139756944445,
+    "peak_backend_rss_mb": 554.26953125,
+    "average_gateway_rss_mb": 249.484375,
+    "peak_gateway_rss_mb": 252.05859375,
+    "average_host_memory_used_mb": 1714.9422743055557,
+    "peak_host_memory_used_mb": 1719.484375,
+    "vus": 1,
+    "repetition": 1,
+    "label": "vu1_rep1"
+  },
+  {
+    "requests": 2044,
+    "successful": 2044,
+    "errors": 0,
+    "duration_seconds": 10.035,
+    "throughput_rps": 203.677,
+    "successful_rps": 203.677,
+    "error_rate_percent": 0.0,
+    "mean_ms": 48.937,
+    "p95_ms": 79.552792999948,
+    "p99_ms": 105.67512600005102,
+    "status_distribution": {
+      "200": 1838,
+      "201": 206
+    },
+    "operations": {
+      "group_discovery": {
+        "requests": 406,
+        "successful": 406,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 40.456,
+        "successful_rps": 40.456,
+        "error_rate_percent": 0.0,
+        "mean_ms": 48.101,
+        "p95_ms": 75.74139399991964,
+        "p99_ms": 99.71041200003583,
+        "status_distribution": {
+          "200": 406
+        }
+      },
+      "user_search": {
+        "requests": 306,
+        "successful": 306,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 30.492,
+        "successful_rps": 30.492,
+        "error_rate_percent": 0.0,
+        "mean_ms": 48.241,
+        "p95_ms": 80.3837600000179,
+        "p99_ms": 99.43087999999989,
+        "status_distribution": {
+          "200": 306
+        }
+      },
+      "my_groups": {
+        "requests": 204,
+        "successful": 204,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 20.328,
+        "successful_rps": 20.328,
+        "error_rate_percent": 0.0,
+        "mean_ms": 44.976,
+        "p95_ms": 73.37272600000233,
+        "p99_ms": 95.66192199997658,
+        "status_distribution": {
+          "200": 204
+        }
+      },
+      "friends": {
+        "requests": 204,
+        "successful": 204,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 20.328,
+        "successful_rps": 20.328,
+        "error_rate_percent": 0.0,
+        "mean_ms": 40.326,
+        "p95_ms": 62.37954300002002,
+        "p99_ms": 83.05637599994498,
+        "status_distribution": {
+          "200": 204
+        }
+      },
+      "message_history": {
+        "requests": 306,
+        "successful": 306,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 30.492,
+        "successful_rps": 30.492,
+        "error_rate_percent": 0.0,
+        "mean_ms": 57.326,
+        "p95_ms": 81.444749999946,
+        "p99_ms": 105.67512600005102,
+        "status_distribution": {
+          "200": 306
+        }
+      },
+      "send_message": {
+        "requests": 206,
+        "successful": 206,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 20.527,
+        "successful_rps": 20.527,
+        "error_rate_percent": 0.0,
+        "mean_ms": 69.831,
+        "p95_ms": 106.92040100002487,
+        "p99_ms": 470.89635600002566,
+        "status_distribution": {
+          "201": 206
+        }
+      },
+      "daily_challenge": {
+        "requests": 202,
+        "successful": 202,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 20.129,
+        "successful_rps": 20.129,
+        "error_rate_percent": 0.0,
+        "mean_ms": 47.127,
+        "p95_ms": 81.8065010000737,
+        "p99_ms": 88.05514900006983,
+        "status_distribution": {
+          "200": 202
+        }
+      },
+      "profile": {
+        "requests": 210,
+        "successful": 210,
+        "errors": 0,
+        "duration_seconds": 10.035,
+        "throughput_rps": 20.926,
+        "successful_rps": 20.926,
+        "error_rate_percent": 0.0,
+        "mean_ms": 32.801,
+        "p95_ms": 57.542131999980484,
+        "p99_ms": 69.86275399992792,
+        "status_distribution": {
+          "200": 210
+        }
+      }
+    },
+    "average_host_cpu_percent": 98.92999999999999,
+    "peak_host_cpu_percent": 99.5,
+    "average_backend_cpu_percent": 233.03,
+    "peak_backend_cpu_percent": 250.7,
+    "average_gateway_cpu_percent": 98.03,
+    "peak_gateway_cpu_percent": 116.4,
+    "average_backend_rss_mb": 542.169140625,
+    "peak_backend_rss_mb": 553.28125,
+    "average_gateway_rss_mb": 259.54140625,
+    "peak_gateway_rss_mb": 270.875,
+    "average_host_memory_used_mb": 1731.74921875,
+    "peak_host_memory_used_mb": 1749.95703125,
+    "vus": 10,
+    "repetition": 1,
+    "label": "vu10_rep1"
+  }
+]
