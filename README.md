@@ -1,720 +1,618 @@
-# 📚 Group Study Platform
+# Group Study Platform
 
-Nền tảng học nhóm trực tuyến giúp sinh viên tạo nhóm học tập, giao tiếp real-time qua chat và video call, quản lý bạn bè, nhắn tin trực tiếp, và tham gia thử thách hàng ngày.
+A social learning platform for collaborative study,
+real-time communication, and knowledge sharing.
 
----
+## 1. Overview
 
-## 📖 Mục lục
+Group Study Platform is a web application designed to
+support online collaborative learning through study
+groups and social networking features.
 
-- [Tổng quan](#-tổng-quan)
-- [Kiến trúc hệ thống](#-kiến-trúc-hệ-thống)
-- [Tech Stack](#-tech-stack)
-- [Cấu trúc dự án](#-cấu-trúc-dự-án)
-- [Domain Model & Database Schema](#-domain-model--database-schema)
-- [Tính năng chi tiết](#-tính-năng-chi-tiết)
-- [API Specification](#-api-specification)
-- [Giao tiếp Real-time (WebSocket)](#-giao-tiếp-real-time-websocket)
-- [Bảo mật](#-bảo-mật)
-- [Hướng dẫn cài đặt](#-hướng-dẫn-cài-đặt)
-- [Biến môi trường](#-biến-môi-trường)
+The project is developed for the Software Architecture
+course.
 
----
+### Main features
 
-## 🎯 Tổng quan
+- User registration and authentication using JWT.
+- User profile and avatar management.
+- User search and friend management.
+- Public and private study groups.
+- Private group membership approval.
+- Real-time group text messaging.
+- Voice messages.
+- Study Room workspace.
+- Multiple video and audio call rooms.
+- Direct messaging between accepted friends.
+- Daily learning challenges.
+- Challenge history and streak tracking.
 
-Group Study Platform là một ứng dụng web full-stack được thiết kế theo kiến trúc **microservices**, phục vụ cho nhu cầu học nhóm trực tuyến với các tính năng chính:
+## 2. System Architecture
 
-- **Quản lý nhóm học tập** — tạo, tìm kiếm, tham gia, rời nhóm với chế độ công khai/riêng tư
-- **Chat nhóm real-time** — tin nhắn văn bản, hình ảnh, ghi âm giọng nói qua WebSocket (STOMP)
-- **Video/Audio Call** — phòng gọi trong nhóm thông qua LiveKit SFU
-- **Hệ thống bạn bè** — gửi/chấp nhận/từ chối lời mời kết bạn
-- **Nhắn tin trực tiếp** — tin nhắn riêng tư giữa hai người dùng qua WebSocket
-- **Daily Challenges** — câu hỏi trắc nghiệm hàng ngày để thúc đẩy học tập
-- **Hồ sơ người dùng** — avatar, bio, display name
+The Phase 1 system uses a layered monolithic business
+backend combined with an API Gateway.
 
----
+Business domains are organized into dedicated services
+within a single Spring Boot backend application.
 
-## 🏗 Kiến trúc hệ thống
+The backend is not yet decomposed into independently
+deployed business microservices.
 
-Hệ thống sử dụng kiến trúc **microservices** với mô hình **API Gateway Pattern**, triển khai bằng Docker Compose.
+### Architecture overview
 
-### Sơ đồ kiến trúc tổng quan
+```text
+React + TypeScript Frontend
+          |
+          | REST / WebSocket
+          v
+Spring Cloud API Gateway
+          |
+          v
+Spring Boot Backend
+          |
+          +-------------------+
+          |                   |
+     Controllers         Spring Security
+          |
+       Services
+          |
+     Repositories
+          |
+     JPA / Hibernate
+          |
+      PostgreSQL
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                          CLIENT LAYER                               │
-│                                                                     │
-│   ┌─────────────────────────────────────────────────────────────┐   │
-│   │              Frontend (React + Vite + TypeScript)           │   │
-│   │                        :5173                                │   │
-│   │  ┌──────────┐ ┌──────────┐ ┌────────┐ ┌────────────────┐    │   │
-│   │  │  Pages   │ │Components│ │  Auth  │ │  API Layer     │    │   │
-│   │  │Dashboard │ │GroupChat │ │Context │ │ Axios + STOMP  │    │   │
-│   │  │Groups    │ │VoiceRec. │ │JWT Mgmt│ │                │    │   │
-│   │  │Friends   │ │VideoCall │ │        │ │                │    │   │
-│   │  │Messages  │ │Sidebar   │ │        │ │                │    │   │
-│   │  │Rooms     │ │          │ │        │ │                │    │   │
-│   │  │Challenges│ │          │ │        │ │                │    │   │
-│   │  │Profile   │ │          │ │        │ │                │    │   │
-│   │  └──────────┘ └──────────┘ └────────┘ └────────────────┘    │   │
-│   └───────────────────────┬─────────────────────────────────────┘   │
-│                           │ HTTP (REST) + WebSocket (STOMP)         │
-└───────────────────────────┼─────────────────────────────────────────┘
-                            │
-┌───────────────────────────┼─────────────────────────────────────────┐
-│                     GATEWAY LAYER                                   │
-│                           ▼                                         │
-│   ┌─────────────────────────────────────────────────────────────┐   │
-│   │       API Gateway (Spring Cloud Gateway WebFlux)            │   │
-│   │                        :8080                                │   │
-│   │                                                             │   │
-│   │  • CORS handling (allowed-origin: http://localhost:*)       │   │
-│   │  • Request routing (/api/** → Backend :8081)                │   │
-│   │  • WebSocket proxying (/ws/** → Backend :8081)              │   │
-│   └───────────────────────┬─────────────────────────────────────┘   │
-│                           │                                         │
-└───────────────────────────┼─────────────────────────────────────────┘
-                            │
-┌───────────────────────────┼─────────────────────────────────────────┐
-│                     SERVICE LAYER                                   │
-│                           ▼                                         │
-│   ┌─────────────────────────────────────────────────────────────┐   │
-│   │              Backend (Spring Boot 4.1)                      │   │
-│   │                        :8081                                │   │
-│   │                                                             │   │
-│   │  ┌─────────────────────────────────────────────────────┐    │   │
-│   │  │                  Controller Layer                   │    │   │
-│   │  │  AuthController · StudyGroupController              │    │   │
-│   │  │  StudyRoomController · FriendController             │    │   │
-│   │  │  UserController · DirectMessageController           │    │   │
-│   │  │  DailyChallengeController                           │    │   │
-│   │  │  StudyRoomWebSocketController (STOMP)               │    │   │
-│   │  └────────────────────┬────────────────────────────────┘    │   │
-│   │                       ▼                                     │   │
-│   │  ┌─────────────────────────────────────────────────────┐    │   │
-│   │  │                   Service Layer                     │    │   │
-│   │  │  AuthService · StudyGroupService                    │    │   │
-│   │  │  StudyRoomService · FriendService                   │    │   │
-│   │  │  UserService · DirectMessageService                 │    │   │
-│   │  │  DailyChallengeService · ObjectStorageService       │    │   │
-│   │  └────────────────────┬────────────────────────────────┘    │   │
-│   │                       ▼                                     │   │
-│   │  ┌─────────────────────────────────────────────────────┐    │   │
-│   │  │                 Repository Layer (JPA)              │    │   │
-│   │  │  UserRepository · StudyGroupRepository              │    │   │
-│   │  │  GroupMemberRepository · ChatMessageRepository      │    │   │
-│   │  │  FriendRelationshipRepository · CallRoomRepository  │    │   │
-│   │  │  DirectMessageRepository · GroupJoinRequestRepository│   │   │
-│   │  │  DailyChallengeRepository · DailyChallengeAttempt...│    │   │
-│   │  └────────────────────┬────────────────────────────────┘    │   │
-│   │                       │                                     │   │
-│   └───────────────────────┼─────────────────────────────────────┘   │
-│                           │                                         │
-└───────────────────────────┼─────────────────────────────────────────┘
-                            │
-┌───────────────────────────┼─────────────────────────────────────────┐
-│                INFRASTRUCTURE LAYER                                 │
-│                           ▼                                         │
-│   ┌──────────────┐  ┌──────────────┐  ┌─────────────────────┐       │
-│   │  PostgreSQL  │  │    MinIO     │  │     LiveKit SFU     │       │
-│   │    :5432     │  │  :9000/:9001 │  │   :7880/:7881/:7882 │       │
-│   │              │  │              │  │                     │       │
-│   │  • Users     │  │  • Avatars   │  │  • WebRTC rooms     │       │
-│   │  • Groups    │  │  • Voice msg │  │  • Video/Audio call │       │
-│   │  • Messages  │  │  • Images    │  │  • Token auth       │       │
-│   │  • Friends   │  │              │  │                     │       │
-│   │  • Challenges│  │              │  │                     │       │
-│   └──────────────┘  └──────────────┘  └─────────────────────┘       │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
+Additional infrastructure:
+
+Backend --> MinIO (media storage)
+Backend --> LiveKit (call management)
+Frontend <--> LiveKit (WebRTC media)
 ```
 
-### Kiến trúc Backend — Layered Architecture
+### Architecture components
 
-Backend tuân theo kiến trúc **3-layer** (Controller → Service → Repository) của Spring Boot:
+| Component | Responsibility |
+|---|---|
+| Frontend | User interface and client-side state |
+| API Gateway | HTTP routing, WebSocket routing and CORS |
+| Controller | Request handling and API responses |
+| Service | Business logic and transaction management |
+| Repository | Data access and persistence queries |
+| PostgreSQL | Persistent relational data storage |
+| MinIO | Avatar and voice message storage |
+| LiveKit | Real-time audio and video communication |
 
-| Layer          | Vai trò                                                      | Packages                        |
-| -------------- | ------------------------------------------------------------ | ------------------------------- |
-| **Controller** | Xử lý HTTP request/response, validation đầu vào, mapping DTO | `controller/`                   |
-| **Service**    | Business logic, transaction management, authorization        | `service/`                      |
-| **Repository** | Data access, JPA queries, database interaction               | `repository/`                   |
-| **Entity**     | Domain model, JPA entity mapping                             | `entity/`                       |
-| **DTO**        | Data transfer objects (request/response)                     | `dto/request/`, `dto/response/` |
-| **Config**     | Spring configuration beans                                   | `config/`                       |
-| **Security**   | Security filter chain, JWT resource server                   | `security/`                     |
-| **Exception**  | Global exception handling, custom exceptions                 | `exception/`                    |
+### Backend layers
 
-### Các Design Pattern được sử dụng
-
-| Pattern                             | Nơi áp dụng                                                       |
-| ----------------------------------- | ----------------------------------------------------------------- |
-| **API Gateway**                     | Spring Cloud Gateway WebFlux — điểm vào duy nhất, routing, CORS   |
-| **Repository Pattern**              | Spring Data JPA repositories trừu tượng hóa truy cập dữ liệu      |
-| **DTO Pattern**                     | Tách biệt domain entity và API contract qua request/response DTOs |
-| **Stateless Authentication**        | JWT + OAuth2 Resource Server — không lưu session phía server      |
-| **Database Migration**              | Flyway — quản lý schema versioning qua migration scripts          |
-| **Object Storage**                  | MinIO (S3-compatible) — lưu trữ file media tách biệt khỏi DB      |
-| **Message Broker**                  | STOMP over WebSocket — simple in-memory broker cho pub/sub        |
-| **SFU (Selective Forwarding Unit)** | LiveKit server — media streaming cho video/audio call             |
-
----
-
-## 🛠 Tech Stack
-
-### Backend
-
-| Công nghệ                         | Phiên bản       | Mục đích                             |
-| --------------------------------- | --------------- | ------------------------------------ |
-| **Java**                          | 17              | Ngôn ngữ lập trình                   |
-| **Spring Boot**                   | 4.1.1           | Framework chính                      |
-| **Spring Data JPA**               | —               | ORM & data access                    |
-| **Spring Security**               | —               | Authentication & authorization       |
-| **Spring OAuth2 Resource Server** | —               | JWT token validation                 |
-| **Spring WebSocket**              | —               | STOMP messaging                      |
-| **Spring Validation**             | —               | Request validation (Bean Validation) |
-| **Spring Cloud Gateway**          | 2025.1.3        | API Gateway (WebFlux-based)          |
-| **PostgreSQL**                    | 16              | Relational database                  |
-| **Flyway**                        | —               | Database migration                   |
-| **MinIO**                         | 8.5.17 (client) | S3-compatible object storage         |
-| **LiveKit Server SDK**            | 0.16.0          | Video/Audio call token generation    |
-| **SpringDoc OpenAPI**             | 3.0.2           | Swagger UI & API documentation       |
-
-### Frontend
-
-| Công nghệ         | Phiên bản | Mục đích                    |
-| ----------------- | --------- | --------------------------- |
-| **React**         | 19.2.8    | UI framework                |
-| **TypeScript**    | 6.0.2     | Type-safe JavaScript        |
-| **Vite**          | 8.3.0     | Build tool & dev server     |
-| **React Router**  | 7.18.4    | Client-side routing         |
-| **Axios**         | 1.20.0    | HTTP client                 |
-| **STOMP.js**      | 7.3.0     | WebSocket STOMP client      |
-| **LiveKit React** | 2.9.24    | Video/Audio call components |
-| **Tailwind CSS**  | 4.3.3     | Utility-first CSS           |
-| **shadcn/ui**     | 4.21.0    | UI component library        |
-| **Lucide React**  | 1.49.0    | Icon library                |
-| **Base UI**       | 1.8.0     | Headless UI primitives      |
-
-### Infrastructure
-
-| Công nghệ          | Mục đích                                     |
-| ------------------ | -------------------------------------------- |
-| **Docker Compose** | Container orchestration cho toàn bộ hệ thống |
-| **LiveKit Server** | Self-hosted WebRTC SFU server                |
-| **MinIO Server**   | Self-hosted S3-compatible object storage     |
-
----
-
-## 📂 Cấu trúc dự án
-
+```text
+controller/
+service/
+repository/
+entity/
+dto/
+security/
+config/
+exception/
 ```
+
+The main business services include:
+
+- AuthService
+- UserService
+- FriendService
+- StudyGroupService
+- StudyRoomService
+- DirectMessageService
+- DailyChallengeService
+
+ObjectStorageService provides supporting object storage
+operations.
+
+See [Backend Architecture](docs/development/backend-architecture.md)
+for further details.
+
+## 3. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript, Vite |
+| UI | Tailwind CSS, shadcn/ui, Base UI |
+| HTTP client | Axios |
+| Backend | Java 17, Spring Boot 4.1.1 |
+| Gateway | Spring Cloud Gateway WebFlux |
+| Security | Spring Security, OAuth2 Resource Server |
+| Authentication | JWT HS256 |
+| ORM | Spring Data JPA, Hibernate |
+| Database | PostgreSQL 16 |
+| Migration | Flyway |
+| Real-time messaging | WebSocket, STOMP |
+| Object storage | MinIO |
+| Video and audio calls | LiveKit, WebRTC |
+| API documentation | SpringDoc OpenAPI |
+| Deployment | Docker Compose |
+| Backend testing | JUnit, Mockito, Spring Boot Test |
+
+## 4. Project Structure
+
+```text
 group-study-platform/
-├── backend/                          # Backend service (Spring Boot)
-│   ├── src/main/java/com/grouplearning/backend/
-│   │   ├── BackendApplication.java   # Entry point
-│   │   ├── config/                   # Configuration classes
-│   │   │   ├── JwtConfig.java        #   JWT encoder/decoder beans
-│   │   │   ├── LiveKitProperties.java#   LiveKit connection properties
-│   │   │   ├── OpenApiConfig.java    #   Swagger/OpenAPI configuration
-│   │   │   ├── PasswordConfig.java   #   BCrypt password encoder
-│   │   │   ├── SpringDataWebConfig.java # Pageable defaults
-│   │   │   ├── StorageConfig.java    #   MinIO client configuration
-│   │   │   └── WebSocketConfig.java  #   STOMP broker & auth interceptor
-│   │   ├── controller/               # REST + WebSocket controllers
-│   │   │   ├── AuthController.java
-│   │   │   ├── StudyGroupController.java
-│   │   │   ├── StudyRoomController.java
-│   │   │   ├── StudyRoomWebSocketController.java
-│   │   │   ├── FriendController.java
-│   │   │   ├── UserController.java
-│   │   │   ├── DirectMessageController.java
-│   │   │   └── DailyChallengeController.java
-│   │   ├── service/                  # Business logic
-│   │   │   ├── AuthService.java
-│   │   │   ├── StudyGroupService.java
-│   │   │   ├── StudyRoomService.java
-│   │   │   ├── FriendService.java
-│   │   │   ├── UserService.java
-│   │   │   ├── DirectMessageService.java
-│   │   │   ├── DailyChallengeService.java
-│   │   │   └── ObjectStorageService.java
-│   │   ├── repository/               # Spring Data JPA repositories
-│   │   ├── entity/                   # JPA entities (domain model)
-│   │   ├── dto/                      # Request/Response DTOs
-│   │   │   ├── request/
-│   │   │   └── response/
-│   │   ├── security/                 # SecurityFilterChain config
-│   │   └── exception/                # Global exception handler
+├── backend/
+│   ├── src/main/java/
 │   ├── src/main/resources/
-│   │   ├── application.yml           # Main config
-│   │   ├── application-local.yml     # Local dev profile
-│   │   ├── application-test.yml      # Test profile
-│   │   └── db/migration/             # Flyway SQL migrations (V1–V12)
-│   ├── Dockerfile                    # Multi-stage build (JDK → JRE)
-│   └── pom.xml
-│
-├── gateway/                          # API Gateway (Spring Cloud Gateway)
-│   ├── src/main/resources/
-│   │   └── application.yml           # Route + CORS configuration
+│   │   └── db/migration/
+│   ├── src/test/
 │   ├── Dockerfile
 │   └── pom.xml
-│
-├── frontend/                         # Frontend SPA (React + Vite)
+├── gateway/
 │   ├── src/
-│   │   ├── App.tsx                   # Route definitions
-│   │   ├── main.tsx                  # React entry point
-│   │   ├── pages/                    # Page-level components
-│   │   │   ├── DashboardPage.tsx
-│   │   │   ├── GroupsPage.tsx
-│   │   │   ├── GroupDetailPage.tsx
-│   │   │   ├── StudyRoomsPage.tsx
-│   │   │   ├── FriendsPage.tsx
-│   │   │   ├── MessagesPage.tsx
-│   │   │   ├── ChallengesPage.tsx
-│   │   │   ├── ProfilePage.tsx
-│   │   │   ├── LoginPage.tsx
-│   │   │   └── RegisterPage.tsx
-│   │   ├── components/               # Reusable UI components
-│   │   │   ├── layout/              #   AppLayout, Sidebar, Header
-│   │   │   ├── chat/                #   GroupChat, VoiceRecorder, VoicePlayer
-│   │   │   ├── video/               #   CallRoomsPanel (LiveKit)
-│   │   │   ├── groups/              #   CreateGroupDialog
-│   │   │   └── ui/                  #   shadcn/ui primitives
-│   │   ├── api/                      # API client layer
-│   │   │   ├── client.ts            #   Axios instance + interceptors
-│   │   │   ├── authApi.ts           #   Login, register
-│   │   │   ├── groups.ts            #   Group CRUD
-│   │   │   ├── chatApi.ts           #   Chat messages
-│   │   │   ├── chatSocket.ts        #   STOMP WebSocket client
-│   │   │   ├── friendsApi.ts        #   Friend requests
-│   │   │   ├── directMessageApi.ts  #   Direct messages
-│   │   │   ├── videoApi.ts          #   LiveKit token
-│   │   │   ├── challengeApi.ts      #   Daily challenges
-│   │   │   └── profileApi.ts        #   User profile
-│   │   ├── auth/                     # Auth context, token storage
-│   │   ├── call/                     # Call provider, global overlay
-│   │   ├── hooks/                    # Custom React hooks
-│   │   ├── types/                    # TypeScript type definitions
-│   │   ├── config/                   # Navigation config
-│   │   └── lib/                      # Utilities
+│   ├── Dockerfile
+│   └── pom.xml
+├── frontend/
+│   ├── src/
 │   ├── Dockerfile
 │   └── package.json
-│
 ├── docs/
-│   ├── openapi.yaml                  # OpenAPI 3.1 specification
+│   ├── development/
+│   │   └── backend-architecture.md
 │   ├── openapi.json
-│   └── development/
-│       └── backend-architecture.md
-│
-├── docker-compose.yml                # Full-stack orchestration
-├── .env                              # Environment variables
-└── pom.xml                           # Root Maven POM (multi-module)
+│   └── openapi.yaml
+├── docker-compose.yml
+├── .env.example
+└── README.md
 ```
 
----
+## 5. Database
 
-## 💾 Domain Model & Database Schema
+PostgreSQL stores the persistent business data.
+Database schema changes are managed by Flyway.
 
-### Entity Relationship Diagram
+### Domain tables
 
-```
-┌──────────────────┐       ┌──────────────────────┐       ┌──────────────────┐
-│      users       │       │    study_groups      │       │   group_members  │
-├──────────────────┤       ├──────────────────────┤       ├──────────────────┤
-│ id          UUID │◄──┐   │ id           UUID    │◄──┐   │ id        UUID   │
-│ username  VC(50) │   │   │ name        VC(100)  │   │   │ group_id  UUID ──┤──► study_groups
-│ email    VC(255) │   │   │ description VC(1000) │   │   │ user_id   UUID ──┤──► users
-│ password VC(255) │   │   │ owner_id     UUID ───┤──►│   │ role    VC(20)   │
-│ display  VC(100) │   │   │ visibility  VC(20)   │   │   │ joined_at TSTAMP │
-│ bio      VC(500) │   │   │ created_at  TSTAMP   │   │   └──────────────────┘
-│ avatar  VC(1000) │   │   │ updated_at  TSTAMP   │   │
-│ created_at TSAMP │   │   └──────────────────────┘   │   ┌──────────────────────┐
-│ updated_at TSAMP │   │                              │   │ group_join_requests  │
-└──────────────────┘   │                              │   ├──────────────────────┤
-         ▲             │                              │   │ id          UUID     │
-         │             │                              ├───│ group_id    UUID     │
-         │             │   ┌──────────────────────┐   │   │ user_id     UUID ────┤──► users
-         │             │   │   chat_messages      │   │   │ status     VC(20)    │
-         │             │   ├──────────────────────┤   │   │ created_at TSTAMP    │
-         │             │   │ id          UUID     │   │   │ updated_at TSTAMP    │
-         │             ├───│ group_id    UUID     │   │   └──────────────────────┘
-         │             │   │ sender_id   UUID ────┤──►┘
-         │             │   │ type       VC(20)    │        ┌──────────────────────┐
-         │             │   │ content      TEXT    │        │     call_rooms       │
-         │             │   │ media_url VC(1000)   │        ├──────────────────────┤
-         │             │   │ duration_ms  INT     │        │ id          UUID     │
-         │             │   │ created_at  TSTAMP   │        │ group_id    UUID ────┤──► study_groups
-         │             │   └──────────────────────┘        │ name       VC(100)   │
-         │             │                                   │ created_by  UUID  ───┤──► users
-         │             │   ┌──────────────────────┐        │ created_at TSTAMP    │
-         │             │   │ friend_relationships │        └──────────────────────┘
-         │             │   ├──────────────────────┤
-         │             ├───│ requester_id UUID    │        ┌──────────────────────┐
-         │             └───│ addressee_id UUID    │        │   direct_messages    │
-         │                 │ status     VC(20)    │        ├──────────────────────┤
-         │                 │ created_at TSTAMP    │        │ id          UUID     │
-         │                 │ updated_at TSTAMP    │        │ sender_id   UUID ────┤──► users
-         │                 └──────────────────────┘        │ receiver_id UUID ────┤──► users
-         │                                                 │ content      TEXT    │
-         │                 ┌──────────────────────┐        │ created_at  TSTAMP   │
-         │                 │  daily_challenges    │        └──────────────────────┘
-         │                 ├──────────────────────┤
-         │                 │ id            UUID   │        ┌────────────────────────────┐
-         │                 │ challenge_date DATE  │        │ daily_challenge_attempts   │
-         │                 │ question       TEXT  │        ├────────────────────────────┤
-         │                 │ option_a       TEXT  │        │ id            UUID         │
-         │                 │ option_b       TEXT  │◄───────│ challenge_id  UUID         │
-         │                 │ option_c       TEXT  │        │ user_id       UUID ────────┤──► users
-         │                 │ option_d       TEXT  │        │ selected_option VC(1)      │
-         │                 │ correct_option VC(1) │        │ is_correct    BOOLEAN      │
-         │                 │ explanation    TEXT  │        │ created_at    TSTAMP       │
-         │                 │ created_at    TSTAMP │        └────────────────────────────┘
-         │                 └──────────────────────┘
-         │
-         └─── (foreign key references)
+| Table | Purpose |
+|---|---|
+| users | Accounts and user profiles |
+| study_groups | Study group information |
+| group_members | Study group membership |
+| group_join_requests | Private group join requests |
+| friend_relationships | Friend requests and friendships |
+| chat_messages | Group chat messages |
+| call_rooms | Study group call rooms |
+| direct_messages | Private messages |
+| daily_challenges | Daily learning challenges |
+| daily_challenge_attempts | User challenge attempts |
+
+### Database migrations
+
+| Version | Description |
+|---|---|
+| V1 | Create users table |
+| V2 | Create study groups |
+| V3 | Create group members |
+| V4 | Add user profile fields |
+| V5 | Create friend relationships |
+| V6 | Create chat messages |
+| V7 | Add audio duration |
+| V8 | Add group visibility |
+| V9 | Create group join requests |
+| V10 | Create call rooms |
+| V11 | Create direct messages |
+| V12 | Create daily challenges and attempts |
+
+The migrations are executed when the backend starts.
+The local Hibernate configuration validates the database
+schema.
+
+## 6. REST API
+
+Client applications access business APIs through:
+
+```text
+http://localhost:8080/api
 ```
 
-### Danh sách Entities
+Protected endpoints require:
 
-| Entity                  | Table                      | Mô tả                                                               |
-| ----------------------- | -------------------------- | ------------------------------------------------------------------- |
-| `User`                  | `users`                    | Người dùng hệ thống (username, email, password hash, profile)       |
-| `StudyGroup`            | `study_groups`             | Nhóm học tập (name, description, owner, visibility: PUBLIC/PRIVATE) |
-| `GroupMember`           | `group_members`            | Thành viên nhóm (role: OWNER/MEMBER)                                |
-| `GroupJoinRequest`      | `group_join_requests`      | Yêu cầu tham gia nhóm private (status: PENDING/APPROVED/REJECTED)   |
-| `ChatMessage`           | `chat_messages`            | Tin nhắn nhóm (type: TEXT/IMAGE/AUDIO, hỗ trợ media URL & duration) |
-| `CallRoom`              | `call_rooms`               | Phòng gọi video/audio trong nhóm                                    |
-| `FriendRelationship`    | `friend_relationships`     | Quan hệ bạn bè (status: PENDING/ACCEPTED)                           |
-| `DirectMessage`         | `direct_messages`          | Tin nhắn trực tiếp giữa hai người dùng                              |
-| `DailyChallenge`        | `daily_challenges`         | Câu hỏi trắc nghiệm hàng ngày (4 đáp án A-D)                        |
-| `DailyChallengeAttempt` | `daily_challenge_attempts` | Lượt trả lời thử thách của người dùng                               |
-
-### Database Migrations (Flyway)
-
-| Version | Mô tả                                                           |
-| ------- | --------------------------------------------------------------- |
-| `V1`    | Tạo bảng `users`                                                |
-| `V2`    | Tạo bảng `study_groups`                                         |
-| `V3`    | Tạo bảng `group_members`                                        |
-| `V4`    | Thêm trường profile cho `users` (display_name, bio, avatar_url) |
-| `V5`    | Tạo bảng `friend_relationships`                                 |
-| `V6`    | Tạo bảng `chat_messages`                                        |
-| `V7`    | Thêm trường `duration_ms` cho voice messages                    |
-| `V8`    | Thêm trường `visibility` cho `study_groups`                     |
-| `V9`    | Tạo bảng `group_join_requests`                                  |
-| `V10`   | Tạo bảng `call_rooms`                                           |
-| `V11`   | Tạo bảng `direct_messages`                                      |
-| `V12`   | Tạo bảng `daily_challenges` và `daily_challenge_attempts`       |
-
----
-
-## ✨ Tính năng chi tiết
-
-### 1. Authentication & Authorization
-
-- Đăng ký tài khoản (username, email, password)
-- Đăng nhập trả về JWT access token
-- Stateless authentication — JWT (RSA-signed) qua OAuth2 Resource Server
-- Password hashing bằng BCrypt
-- Protected routes trên frontend (ProtectedRoute component)
-- Token storage trên client, auto-attach qua Axios interceptor
-
-### 2. Quản lý nhóm học tập (Study Groups)
-
-- Tạo nhóm với name, description, visibility (PUBLIC / PRIVATE)
-- Tìm kiếm nhóm theo tên (paginated)
-- Xem chi tiết nhóm
-- Tham gia nhóm công khai / gửi yêu cầu tham gia nhóm riêng tư
-- Duyệt/từ chối yêu cầu tham gia (cho owner)
-- Rời nhóm (owner không được rời)
-- Xóa nhóm (chỉ owner, cascade xóa members)
-- Xem danh sách thành viên nhóm (với role: OWNER / MEMBER)
-
-### 3. Study Room — Chat nhóm real-time
-
-- Tin nhắn văn bản (TEXT)
-- Tin nhắn hình ảnh (IMAGE) — upload lên MinIO
-- Tin nhắn giọng nói (AUDIO) — ghi âm trên trình duyệt, upload lên MinIO, hiển thị duration
-- Giao tiếp real-time qua STOMP/WebSocket:
-  - Destination: `/topic/groups/{groupId}/messages`
-  - Typing indicator: `/topic/groups/{groupId}/typing`
-  - Send message: `/app/groups/{groupId}/messages`
-- Lịch sử tin nhắn được lưu trong DB, load paginated qua REST
-
-### 4. Video/Audio Call
-
-- Tạo phòng gọi trong nhóm (CallRoom entity)
-- Tích hợp LiveKit SFU server cho WebRTC
-- Backend tạo JWT token cho LiveKit qua `LiveKit Server SDK`
-- Frontend sử dụng `@livekit/components-react` để render video/audio UI
-- Global call overlay — duy trì cuộc gọi khi chuyển trang
-
-### 5. Hệ thống bạn bè (Friends)
-
-- Tìm kiếm người dùng (search by username)
-- Gửi lời mời kết bạn (PENDING)
-- Xem danh sách lời mời đến/đi
-- Chấp nhận / Từ chối lời mời
-- Hủy lời mời đã gửi
-- Xem danh sách bạn bè
-- Xóa bạn bè
-
-### 6. Nhắn tin trực tiếp (Direct Messages)
-
-- Gửi tin nhắn riêng giữa hai người dùng
-- Giao tiếp real-time qua STOMP WebSocket:
-  - Destination: `/user/queue/messages`
-  - Spring auto-resolve session-specific queue
-- Lịch sử tin nhắn giữa hai người (REST API)
-
-### 7. Daily Challenges
-
-- Câu hỏi trắc nghiệm hàng ngày (4 đáp án A-D)
-- Mỗi ngày 1 challenge (unique constraint on `challenge_date`)
-- Người dùng submit đáp án, kiểm tra đúng/sai
-- Xem explanation sau khi trả lời
-- Theo dõi lượt attempt của mỗi user
-
-### 8. Hồ sơ người dùng (Profile)
-
-- Xem/chỉnh sửa display name, bio
-- Upload avatar (lưu trên MinIO, public GET endpoint)
-- Xem profile người dùng khác
-
----
-
-## 📡 API Specification
-
-### Authentication (`/api/auth`)
-
-| Method | Endpoint             | Mô tả                       | Auth |
-| ------ | -------------------- | --------------------------- | ---- |
-| `POST` | `/api/auth/register` | Đăng ký tài khoản           | ❌   |
-| `POST` | `/api/auth/login`    | Đăng nhập, nhận JWT token   | ❌   |
-| `GET`  | `/api/auth/me`       | Lấy thông tin user hiện tại | ✅   |
-
-### Study Groups (`/api/groups`)
-
-| Method   | Endpoint                           | Mô tả                              | Auth |
-| -------- | ---------------------------------- | ---------------------------------- | ---- |
-| `POST`   | `/api/groups`                      | Tạo nhóm mới                       | ✅   |
-| `GET`    | `/api/groups`                      | Danh sách nhóm (search, paginated) | ✅   |
-| `GET`    | `/api/groups/{groupId}`            | Chi tiết nhóm                      | ✅   |
-| `DELETE` | `/api/groups/{groupId}`            | Xóa nhóm (owner only)              | ✅   |
-| `POST`   | `/api/groups/{groupId}/join`       | Tham gia nhóm                      | ✅   |
-| `DELETE` | `/api/groups/{groupId}/members/me` | Rời nhóm                           | ✅   |
-| `GET`    | `/api/groups/{groupId}/members`    | Danh sách thành viên               | ✅   |
-
-### Study Rooms (`/api/groups/{groupId}`)
-
-| Method | Endpoint                            | Mô tả                    | Auth |
-| ------ | ----------------------------------- | ------------------------ | ---- |
-| `GET`  | `/api/groups/{groupId}/messages`    | Lịch sử chat (paginated) | ✅   |
-| `POST` | `/api/groups/{groupId}/messages`    | Gửi tin nhắn (multipart) | ✅   |
-| `POST` | `/api/groups/{groupId}/video/token` | Lấy LiveKit token        | ✅   |
-
-### Users (`/api/users`)
-
-| Method  | Endpoint                      | Mô tả                  | Auth |
-| ------- | ----------------------------- | ---------------------- | ---- |
-| `GET`   | `/api/users/me/profile`       | Xem profile bản thân   | ✅   |
-| `PATCH` | `/api/users/me/profile`       | Cập nhật profile       | ✅   |
-| `PATCH` | `/api/users/me/avatar`        | Upload avatar          | ✅   |
-| `GET`   | `/api/users/{userId}/profile` | Xem profile người khác | ✅   |
-| `GET`   | `/api/users/{userId}/avatar`  | Lấy avatar (public)    | ❌   |
-| `GET`   | `/api/users/search`           | Tìm kiếm user          | ✅   |
-
-### Friends (`/api/friends`)
-
-| Method   | Endpoint                                   | Mô tả               | Auth |
-| -------- | ------------------------------------------ | ------------------- | ---- |
-| `GET`    | `/api/friends`                             | Danh sách bạn bè    | ✅   |
-| `POST`   | `/api/friends/requests/{userId}`           | Gửi lời mời kết bạn | ✅   |
-| `GET`    | `/api/friends/requests/incoming`           | Lời mời đến         | ✅   |
-| `GET`    | `/api/friends/requests/outgoing`           | Lời mời đi          | ✅   |
-| `POST`   | `/api/friends/requests/{requestId}/accept` | Chấp nhận           | ✅   |
-| `POST`   | `/api/friends/requests/{requestId}/reject` | Từ chối             | ✅   |
-| `DELETE` | `/api/friends/requests/{requestId}`        | Hủy lời mời         | ✅   |
-| `DELETE` | `/api/friends/{friendUserId}`              | Xóa bạn bè          | ✅   |
-
-### Swagger UI
-
-API documentation tự động được tạo bởi SpringDoc OpenAPI và truy cập tại:
-
-- **Swagger UI**: `http://localhost:8081/swagger-ui.html`
-- **OpenAPI JSON**: `http://localhost:8081/v3/api-docs`
-
----
-
-## 🔌 Giao tiếp Real-time (WebSocket)
-
-### Kiến trúc STOMP
-
-```
-Frontend (STOMP.js)          Backend (Spring WebSocket)
-      │                              │
-      │  CONNECT + Bearer JWT        │
-      ├─────────────────────────────►│  authenticateConnect()
-      │                              │  → JwtDecoder.decode(token)
-      │  CONNECTED                   │  → Set JwtAuthenticationToken
-      │◄─────────────────────────────┤
-      │                              │
-      │  SUBSCRIBE                   │
-      │  /topic/groups/{id}/messages │  authorizeSubscription()
-      ├─────────────────────────────►│  → Verify membership via DB
-      │                              │
-      │  SEND                        │
-      │  /app/groups/{id}/messages   │  StudyRoomWebSocketController
-      ├─────────────────────────────►│  → Save to DB
-      │                              │  → Broadcast to topic
-      │  MESSAGE                     │
-      │  /topic/groups/{id}/messages │
-      │◄─────────────────────────────┤
+```http
+Authorization: Bearer <access_token>
 ```
 
-### WebSocket Endpoints
+### Authentication
 
-| Endpoint | Protocol             | Mô tả                   |
-| -------- | -------------------- | ----------------------- |
-| `/ws`    | STOMP over WebSocket | Main WebSocket endpoint |
+| Method | Endpoint |
+|---|---|
+| POST | /api/auth/register |
+| POST | /api/auth/login |
+| GET | /api/auth/me |
 
-### STOMP Destinations
+### Users
 
-| Destination                        | Loại      | Mô tả                                         |
-| ---------------------------------- | --------- | --------------------------------------------- |
-| `/app/groups/{groupId}/messages`   | SEND      | Gửi tin nhắn chat nhóm                        |
-| `/app/groups/{groupId}/typing`     | SEND      | Gửi typing indicator                          |
-| `/topic/groups/{groupId}/messages` | SUBSCRIBE | Nhận tin nhắn chat nhóm (membership required) |
-| `/topic/groups/{groupId}/typing`   | SUBSCRIBE | Nhận typing indicator                         |
-| `/user/queue/messages`             | SUBSCRIBE | Nhận tin nhắn trực tiếp (auto user-resolved)  |
+| Method | Endpoint |
+|---|---|
+| GET | /api/users/me/profile |
+| PATCH | /api/users/me/profile |
+| PATCH | /api/users/me/avatar |
+| GET | /api/users/{userId}/profile |
+| GET | /api/users/{userId}/avatar |
+| GET | /api/users/search |
 
-### Bảo mật WebSocket
+### Friends
 
-- **CONNECT**: Yêu cầu `Authorization: Bearer <JWT>` header
-- **SUBSCRIBE /topic/groups/{id}/\***: Kiểm tra user có phải member của group qua DB
-- **SUBSCRIBE /user/queue/\***: Spring tự resolve sang session-specific queue
-- **Direct /queue/ subscription**: Bị chặn (phải dùng `/user/queue/...`)
+| Method | Endpoint |
+|---|---|
+| GET | /api/friends |
+| POST | /api/friends/requests/{userId} |
+| GET | /api/friends/requests/incoming |
+| GET | /api/friends/requests/outgoing |
+| POST | /api/friends/requests/{requestId}/accept |
+| POST | /api/friends/requests/{requestId}/reject |
+| DELETE | /api/friends/requests/{requestId} |
+| DELETE | /api/friends/{friendUserId} |
 
----
+### Study groups
 
-## 🔒 Bảo mật
+| Method | Endpoint |
+|---|---|
+| POST | /api/groups |
+| GET | /api/groups |
+| GET | /api/groups/mine |
+| GET | /api/groups/{groupId} |
+| DELETE | /api/groups/{groupId} |
+| POST | /api/groups/{groupId}/join |
+| GET | /api/groups/{groupId}/join-request/me |
+| GET | /api/groups/{groupId}/join-requests |
+| POST | /api/groups/{groupId}/join-requests/{requestId}/approve |
+| POST | /api/groups/{groupId}/join-requests/{requestId}/reject |
+| DELETE | /api/groups/{groupId}/members/me |
+| GET | /api/groups/{groupId}/members |
 
-### Authentication Flow
+### Study Room
 
+| Method | Endpoint |
+|---|---|
+| GET | /api/groups/{groupId}/messages |
+| POST | /api/groups/{groupId}/messages/audio |
+| GET | /api/groups/{groupId}/messages/{messageId}/audio |
+| GET | /api/groups/{groupId}/call-rooms |
+| POST | /api/groups/{groupId}/call-rooms |
+| POST | /api/groups/{groupId}/call-rooms/{callRoomId}/token |
+
+### Direct messages
+
+| Method | Endpoint |
+|---|---|
+| GET | /api/messages/conversations |
+| GET | /api/messages/{userId} |
+| POST | /api/messages/{userId} |
+
+### Daily challenges
+
+| Method | Endpoint |
+|---|---|
+| GET | /api/challenges/today |
+| POST | /api/challenges/today/submit |
+| GET | /api/challenges/history |
+| GET | /api/challenges/streak |
+
+The Phase 1 daily challenge catalog contains predefined
+questions selected deterministically by date.
+A daily challenge is persisted in the database when
+required.
+
+### OpenAPI documentation
+
+The running backend provides:
+
+- Swagger UI:
+  http://localhost:8081/swagger-ui.html
+- OpenAPI JSON:
+  http://localhost:8081/v3/api-docs
+- OpenAPI YAML:
+  http://localhost:8081/v3/api-docs.yaml
+
+Exported specifications:
+
+- [OpenAPI JSON](docs/openapi.json)
+- [OpenAPI YAML](docs/openapi.yaml)
+
+## 7. Real-time Communication
+
+The frontend connects to the backend through the
+Gateway WebSocket endpoint:
+
+```text
+ws://localhost:8080/ws
 ```
-┌──────────┐    POST /api/auth/login     ┌──────────┐
-│  Client  │ ──────────────────────────► │  Backend │
-│          │    { email, password }       │          │
-│          │                              │          │
-│          │    ◄─────────────────────── │          │
-│          │    { accessToken, user }     │          │
-│          │                              │          │
-│          │    GET /api/groups           │          │
-│          │    Authorization: Bearer ... │          │
-│          │ ──────────────────────────► │          │
-│          │                              │  OAuth2  │
-│          │    ◄─────────────────────── │  Resource│
-│          │    200 OK                    │  Server  │
-└──────────┘                              └──────────┘
-```
 
-| Aspect                  | Implementation                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------ |
-| **Password Storage**    | BCrypt hash (PasswordConfig)                                                               |
-| **Token Format**        | JWT (RSA-signed via JwtConfig)                                                             |
-| **Token Lifetime**      | Configurable (default: 3600s = 1 hour)                                                     |
-| **Session**             | Stateless (`SessionCreationPolicy.STATELESS`)                                              |
-| **CORS**                | Gateway-level CORS (localhost:\* pattern)                                                  |
-| **Public Endpoints**    | `/api/auth/register`, `/api/auth/login`, `/swagger-ui/**`, `/ws/**`, `/api/users/*/avatar` |
-| **Protected Endpoints** | Tất cả endpoints khác yêu cầu valid JWT                                                    |
+STOMP is used as the messaging protocol.
 
----
+### STOMP destinations
 
-## 🚀 Hướng dẫn cài đặt
+| Destination | Operation |
+|---|---|
+| /app/groups/{groupId}/messages | Send group text message |
+| /app/groups/{groupId}/typing | Send typing event |
+| /topic/groups/{groupId}/messages | Subscribe to group messages |
+| /topic/groups/{groupId}/typing | Subscribe to typing events |
+| /user/queue/messages | Subscribe to direct messages |
 
-### Yêu cầu hệ thống
+Group messages are persisted before being broadcast.
 
-- **Docker** & **Docker Compose** (v2+)
-- **Java 17** (nếu chạy local không dùng Docker)
-- **Node.js 22** (nếu chạy frontend local)
-- **Maven 3.9+** (nếu build local)
+Direct messages are submitted through REST and delivered
+to connected users through WebSocket notifications.
 
-### Chạy bằng Docker Compose (Khuyến nghị)
+Voice messages are uploaded through REST, stored in
+MinIO and announced through the group message topic.
+
+LiveKit handles WebRTC audio and video communication.
+The backend manages call rooms and issues LiveKit
+access tokens.
+
+## 8. Security
+
+The system uses stateless authentication based on
+Spring Security and JSON Web Tokens.
+
+- Passwords are hashed using BCrypt.
+- JWT tokens are signed using HS256.
+- HS256 requires a symmetric secret of at least 32 bytes.
+- Access token lifetime is configurable.
+- The default access token lifetime is 3600 seconds.
+- Protected APIs validate JWT authentication.
+- Business services enforce resource-level permissions.
+- WebSocket connections authenticate STOMP CONNECT
+  requests using JWT.
+- Group topic subscriptions require group membership.
+- Direct messaging is restricted to accepted friends.
+
+Default development credentials must not be used in
+production environments.
+
+## 9. Getting Started
+
+### Prerequisites
+
+For Docker deployment:
+
+- Git
+- Docker
+- Docker Compose v2
+
+For local development:
+
+- Java 17
+- Maven or Maven Wrapper
+- Node.js 22
+- npm
+- PostgreSQL 16
+- MinIO
+- LiveKit
+
+### Clone the repository
 
 ```bash
-# 1. Clone repository
 git clone https://github.com/KDHieu/group-study-platform.git
 cd group-study-platform
-
-# 2. Tạo file .env (hoặc dùng mặc định)
-cp .env.example .env
-
-# 3. Khởi chạy toàn bộ hệ thống
-docker compose up --build
-
-# 4. Truy cập ứng dụng
-#    Frontend:   http://localhost:5173
-#    Gateway:    http://localhost:8080
-#    Backend:    http://localhost:8081
-#    Swagger UI: http://localhost:8081/swagger-ui.html
-#    MinIO UI:   http://localhost:9001
 ```
 
-### Chạy riêng từng service (Development)
+During Phase 1 development, use the develop branch:
 
 ```bash
-# 1. Khởi động infrastructure (PostgreSQL, MinIO, LiveKit)
-docker compose up postgres minio livekit
+git switch develop
+```
 
-# 2. Chạy Backend
+### Docker deployment
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --build
+docker compose ps
+```
+
+Linux or macOS:
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose ps
+```
+
+If an existing `.env` file contains your local
+configuration, keep it instead of overwriting it.
+
+### Application endpoints
+
+| Component | Address |
+|---|---|
+| Frontend | http://localhost:5173 |
+| API Gateway | http://localhost:8080 |
+| Backend | http://localhost:8081 |
+| Swagger UI | http://localhost:8081/swagger-ui.html |
+| PostgreSQL | localhost:5432 |
+| MinIO API | http://localhost:9000 |
+| MinIO Console | http://localhost:9001 |
+| LiveKit | ws://localhost:7880 |
+
+### View logs
+
+```bash
+docker compose logs -f backend gateway
+```
+
+### Stop the application
+
+```bash
+docker compose down
+```
+
+Database and media volumes are retained by default.
+
+## 10. Local Development
+
+Start infrastructure:
+
+```bash
+docker compose up -d postgres minio livekit
+```
+
+Start the backend in a separate terminal.
+
+Windows:
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+Linux or macOS:
+
+```bash
 cd backend
 ./mvnw spring-boot:run
+```
 
-# 3. Chạy Gateway
+Start the gateway in another terminal.
+
+Windows:
+
+```powershell
+cd gateway
+.\mvnw.cmd spring-boot:run
+```
+
+Linux or macOS:
+
+```bash
 cd gateway
 ./mvnw spring-boot:run
+```
 
-# 4. Chạy Frontend
+Start the frontend in another terminal:
+
+```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-### Port mặc định
+## 11. Environment Configuration
 
-| Service           | Port       | Mô tả                            |
-| ----------------- | ---------- | -------------------------------- |
-| **Frontend**      | `5173`     | Vite dev server                  |
-| **Gateway**       | `8080`     | API Gateway                      |
-| **Backend**       | `8081`     | Spring Boot REST API + WebSocket |
-| **PostgreSQL**    | `5432`     | Database                         |
-| **MinIO API**     | `9000`     | Object storage API               |
-| **MinIO Console** | `9001`     | MinIO web UI                     |
-| **LiveKit**       | `7880`     | WebRTC signaling                 |
-| **LiveKit**       | `7881`     | WebRTC TURN/TCP                  |
-| **LiveKit**       | `7882/udp` | WebRTC TURN/UDP                  |
+| Variable | Default |
+|---|---|
+| POSTGRES_DB | group_learning |
+| POSTGRES_USER | postgres |
+| POSTGRES_PASSWORD | postgres |
+| POSTGRES_PORT | 5432 |
+| BACKEND_PORT | 8081 |
+| GATEWAY_PORT | 8080 |
+| FRONTEND_PORT | 5173 |
+| JWT_SECRET | Development secret |
+| JWT_ACCESS_TOKEN_EXPIRATION_SECONDS | 3600 |
+| MINIO_ROOT_USER | minioadmin |
+| MINIO_ROOT_PASSWORD | minioadmin |
 
----
+The backend also supports application-level variables:
 
-## ⚙ Biến môi trường
+- DB_URL
+- DB_USERNAME
+- DB_PASSWORD
+- SERVER_PORT
+- MINIO_ENDPOINT
+- MINIO_ACCESS_KEY
+- MINIO_SECRET_KEY
+- MINIO_BUCKET
+- LIVEKIT_INTERNAL_URL
+- LIVEKIT_PUBLIC_URL
+- LIVEKIT_API_KEY
+- LIVEKIT_API_SECRET
 
-| Biến                                  | Mặc định                 | Mô tả                 |
-| ------------------------------------- | ------------------------ | --------------------- |
-| `POSTGRES_DB`                         | `group_learning`         | Tên database          |
-| `POSTGRES_USER`                       | `postgres`               | Database username     |
-| `POSTGRES_PASSWORD`                   | `postgres`               | Database password     |
-| `BACKEND_PORT`                        | `8081`                   | Port backend          |
-| `GATEWAY_PORT`                        | `8080`                   | Port gateway          |
-| `FRONTEND_PORT`                       | `5173`                   | Port frontend         |
-| `JWT_SECRET`                          | `dev-only-secret-key...` | JWT signing secret    |
-| `JWT_ACCESS_TOKEN_EXPIRATION_SECONDS` | `3600`                   | Token lifetime (giây) |
-| `MINIO_ROOT_USER`                     | `minioadmin`             | MinIO admin username  |
-| `MINIO_ROOT_PASSWORD`                 | `minioadmin`             | MinIO admin password  |
-| `LIVEKIT_API_KEY`                     | `devkey`                 | LiveKit API key       |
-| `LIVEKIT_API_SECRET`                  | `secret`                 | LiveKit API secret    |
+The gateway supports:
 
----
+- BACKEND_URL
+- BACKEND_WS_URL
+- SERVER_PORT
 
-## 📄 License
+The frontend supports:
 
-Dự án này được phát triển cho mục đích học tập môn **Kiến trúc phần mềm (Software Architecture)**.
+- VITE_API_BASE_URL
+
+The Docker Compose configuration uses development
+credentials and a development-mode LiveKit server.
+
+## 12. Testing
+
+Run backend tests on Windows:
+
+```powershell
+cd backend
+.\mvnw.cmd test
+```
+
+Run gateway tests:
+
+```powershell
+cd gateway
+.\mvnw.cmd test
+```
+
+Run frontend static checks:
+
+```bash
+cd frontend
+npm ci
+npm run lint
+npm run build
+```
+
+Tests that load the Spring application context may
+require configured infrastructure.
+
+## 13. Development Workflow
+
+Development tasks are tracked using Jira.
+
+```text
+Jira Task
+    -> Feature Branch
+    -> Implementation
+    -> Testing
+    -> Commit
+    -> Pull Request
+    -> Review
+    -> Merge into develop
+    -> Jira Done
+```
+
+Branch naming examples:
+
+```text
+feat/GSS-21-daily-challenge
+docs/GSS-22-readme
+```
+
+## 14. Project Phases
+
+### Phase 1 - Baseline
+
+- Implement core business functionality.
+- Establish the layered backend architecture.
+- Provide API documentation.
+- Provide reproducible deployment.
+- Verify system functionality.
+- Establish baseline performance measurements.
+
+### Phase 2 - Architecture Optimization
+
+- Analyze baseline performance and bottlenecks.
+- Select appropriate architecture and design patterns.
+- Improve relevant software quality attributes.
+- Compare the optimized system against the baseline.
+
+Performance experiments will use Kaggle CPU with
+controlled workloads and environment settings.
+
+## 15. License
+
+This project is developed for educational purposes
+as part of the Software Architecture course.
