@@ -10,54 +10,113 @@ info:
     - Group membership
   version: v1
 servers:
-- url: http://localhost:8081
+- url: http://127.0.0.1:8081
   description: Generated server url
 tags:
+- name: Daily Challenges
+  description: "Daily learning challenge, history and streak APIs"
+- name: Study Rooms
+  description: "Study room chat, media, call room and video APIs"
 - name: Authentication
   description: "Operations for user registration, login and authentication"
-- name: Group Memberships
-  description: "Operations for joining, leaving and viewing members of study groups"
+- name: Users
+  description: "User profile, avatar and user search APIs"
 - name: Study Groups
-  description: "Operations for creating, searching, viewing and deleting study groups"
+  description: "Study group management, discovery and membership APIs"
+- name: Friends
+  description: Friend request and friendship management APIs
+- name: Direct Messages
+  description: Private messaging between accepted friends
 paths:
+  /api/messages/{userId}:
+    get:
+      tags:
+      - Direct Messages
+      summary: Get direct message history with a friend
+      operationId: getConversation
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelDirectMessageResponse"
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - Direct Messages
+      summary: Send a direct message to a friend
+      operationId: sendMessage
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendDirectMessageRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/DirectMessageResponse"
+      security:
+      - bearerAuth: []
   /api/groups:
     get:
       tags:
       - Study Groups
-      summary: Get study groups
+      summary: Discover or search study groups
       description: |
-        Returns a paginated list of study groups.
+        Without a search term, only PUBLIC groups are
+        returned and PRIVATE groups are never recommended.
 
-        The optional search parameter filters groups by name.
-        Results are sorted by creation time in descending order.
+        When a search term is provided:
+        - PUBLIC groups support partial,
+          case-insensitive name matching.
+        - PRIVATE groups are returned only when their full
+          name exactly matches the search term,
+          case-insensitively.
+
+        This allows users to find a known PRIVATE group
+        without exposing it through normal discovery.
       operationId: getGroups
       parameters:
       - name: search
         in: query
-        description: Optional text used to search study groups by name
         required: false
         schema:
           type: string
           default: ""
-        example: distributed systems
       - name: page
         in: query
-        description: Zero-based page number
         required: false
         schema:
           type: integer
           format: int32
           default: 0
-        example: 0
       - name: size
         in: query
-        description: Number of study groups per page
         required: false
         schema:
           type: integer
           format: int32
           default: 10
-        example: 10
       responses:
         "200":
           description: Study groups retrieved successfully
@@ -74,10 +133,10 @@ paths:
       - Study Groups
       summary: Create a study group
       description: |
-        Creates a new study group.
+        Creates a PUBLIC or PRIVATE study group.
 
-        The authenticated user automatically becomes the owner
-        and is added as an OWNER member of the group.
+        The authenticated user automatically becomes
+        the OWNER and is added as an OWNER member.
       operationId: createGroup
       requestBody:
         content:
@@ -87,46 +146,371 @@ paths:
         required: true
       responses:
         "201":
-          description: Study group created successfully
+          description: Created
           content:
             '*/*':
               schema:
                 $ref: "#/components/schemas/GroupResponse"
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/messages/audio:
+    post:
+      tags:
+      - Study Rooms
+      summary: Send voice message
+      description: |
+        Uploads an audio file and creates a voice message
+        in the study room.
+      operationId: uploadAudio
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: durationMs
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int32
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                audio:
+                  type: string
+                  format: binary
+              required:
+              - audio
+      responses:
+        "201":
+          description: Voice message created successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChatMessageResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
       security:
       - bearerAuth: []
   /api/groups/{groupId}/join:
     post:
       tags:
-      - Group Memberships
-      summary: Join a study group
+      - Study Groups
+      summary: Join or request to join a study group
       description: |
-        Adds the currently authenticated user to the study group
-        with the MEMBER role.
+        PUBLIC:
+        the authenticated user becomes a MEMBER
+        immediately.
 
-        A user cannot join the same group more than once.
+        PRIVATE:
+        a PENDING join request is created or reopened
+        and must be approved by the group owner.
       operationId: joinGroup
       parameters:
       - name: groupId
         in: path
-        description: Unique identifier of the study group
         required: true
         schema:
           type: string
           format: uuid
-        example: 550e8400-e29b-41d4-a716-446655440000
       responses:
         "204":
-          description: Joined the study group successfully
+          description: Join operation accepted successfully
+        "409":
+          $ref: "#/components/responses/Conflict"
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/join-requests/{requestId}/reject:
+    post:
+      tags:
+      - Study Groups
+      summary: Reject a join request
+      description: |
+        Rejects a PENDING private-group join request.
+
+        Only the group owner may reject requests.
+      operationId: rejectJoinRequest
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/join-requests/{requestId}/approve:
+    post:
+      tags:
+      - Study Groups
+      summary: Approve a join request
+      description: |
+        Approves a PENDING private-group join request.
+
+        A MEMBER membership is created for the requester.
+
+        Only the group owner may approve requests.
+      operationId: approveJoinRequest
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/call-rooms:
+    get:
+      tags:
+      - Study Rooms
+      summary: Get call rooms
+      description: |
+        Returns the call rooms that belong to this study group.
+
+        The authenticated user must be a member of the group.
+      operationId: getCallRooms
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Call rooms retrieved successfully
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CallRoomResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+    post:
+      tags:
+      - Study Rooms
+      summary: Create call room
+      description: |
+        Creates a new call room inside this study group.
+
+        Any authenticated member of the study group
+        may create a call room.
+      operationId: createCallRoom
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCallRoomRequest"
+        required: true
+      responses:
+        "201":
+          description: Call room created successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CallRoomResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/call-rooms/{callRoomId}/token:
+    post:
+      tags:
+      - Study Rooms
+      summary: Create call room join token
+      description: |
+        Creates a temporary LiveKit token for one specific
+        call room inside this study group.
+
+        Different call room IDs map to different LiveKit rooms.
+        The authenticated user must be a study group member.
+      operationId: createCallRoomToken
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: callRoomId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Call room token created successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/VideoTokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/friends/requests/{userId}:
+    post:
+      tags:
+      - Friends
+      summary: Send friend request
+      description: Sends a friend request to another user
+      operationId: sendRequest
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "201":
+          description: Friend request created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/FriendRequestResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+      security:
+      - bearerAuth: []
+  /api/friends/requests/{requestId}/reject:
+    post:
+      tags:
+      - Friends
+      summary: Reject friend request
+      description: Rejects a pending friend request received by the authenticated
+        user
+      operationId: rejectRequest
+      parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Friend request rejected
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+      security:
+      - bearerAuth: []
+  /api/friends/requests/{requestId}/accept:
+    post:
+      tags:
+      - Friends
+      summary: Accept friend request
+      description: Accepts a pending friend request received by the authenticated
+        user
+      operationId: acceptRequest
+      parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Friend request accepted
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/FriendRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+      security:
+      - bearerAuth: []
+  /api/challenges/today/submit:
+    post:
+      tags:
+      - Daily Challenges
+      summary: Submit today's daily challenge
+      operationId: submitTodayChallenge
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitDailyChallengeRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TodayChallengeResponse"
       security:
       - bearerAuth: []
   /api/auth/register:
@@ -185,35 +569,216 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/users/me/profile:
+    get:
+      tags:
+      - Users
+      summary: Get current user's profile
+      description: Returns profile information of the authenticated user
+      operationId: getMyProfile
+      responses:
+        "200":
+          description: Profile retrieved successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+    patch:
+      tags:
+      - Users
+      summary: Update current user's profile
+      description: Updates display name and biography of the authenticated user
+      operationId: updateMyProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+        required: true
+      responses:
+        "200":
+          description: Profile updated successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/users/me/avatar:
+    patch:
+      tags:
+      - Users
+      summary: Update current user's avatar
+      description: Uploads a new avatar for the authenticated user
+      operationId: updateAvatar
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        "200":
+          description: Avatar updated successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/users/{userId}/profile:
+    get:
+      tags:
+      - Users
+      summary: Get user profile
+      description: Returns public profile information of another user
+      operationId: getUserProfile
+      parameters:
+      - name: userId
+        in: path
+        description: ID of the user
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Profile retrieved successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/users/{userId}/avatar:
+    get:
+      tags:
+      - Users
+      summary: Get user avatar
+      description: Returns the avatar image of a user
+      operationId: getAvatar
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Avatar retrieved successfully
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/users/search:
+    get:
+      tags:
+      - Users
+      summary: Search users
+      description: Searches users by username or display name
+      operationId: searchUsers
+      parameters:
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+          default: ""
+      responses:
+        "200":
+          description: Users retrieved successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelUserSearchResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+      security:
+      - bearerAuth: []
+  /api/messages/conversations:
+    get:
+      tags:
+      - Direct Messages
+      summary: Get direct message conversations
+      operationId: getConversations
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DirectConversationResponse"
+      security:
+      - bearerAuth: []
   /api/groups/{groupId}:
     get:
       tags:
       - Study Groups
       summary: Get study group details
       description: |
-        Returns detailed information about a study group
-        identified by its unique ID.
+        Returns basic study-group metadata.
+
+        PUBLIC group metadata is available to any
+        authenticated user.
+
+        PRIVATE group metadata may also be viewed by an
+        authenticated user who knows the group, allowing
+        them to request access.
+
+        Private member content such as the member list,
+        group chat and study room remains protected.
       operationId: getGroupById
       parameters:
       - name: groupId
         in: path
-        description: Unique identifier of the study group
         required: true
         schema:
           type: string
           format: uuid
-        example: 550e8400-e29b-41d4-a716-446655440000
       responses:
         "200":
-          description: Study group retrieved successfully
+          description: OK
           content:
             '*/*':
               schema:
                 $ref: "#/components/schemas/GroupResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
       security:
       - bearerAuth: []
     delete:
@@ -221,25 +786,86 @@ paths:
       - Study Groups
       summary: Delete a study group
       description: |
-        Deletes an existing study group.
+        Deletes a study group.
 
-        Only the owner of the group is allowed to perform this operation.
-
-        Associated group memberships are automatically removed
-        through database cascading.
+        Only the group owner may perform this operation.
       operationId: deleteGroup
       parameters:
       - name: groupId
         in: path
-        description: Unique identifier of the study group
         required: true
         schema:
           type: string
           format: uuid
-        example: 550e8400-e29b-41d4-a716-446655440000
       responses:
         "204":
-          description: Study group deleted successfully
+          description: No Content
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/messages:
+    get:
+      tags:
+      - Study Rooms
+      summary: Get study room chat history
+      description: |
+        Returns paginated chat messages for a study group.
+
+        The authenticated user must be a member of the group.
+      operationId: getMessageHistory
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Message history retrieved successfully
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelChatMessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/messages/{messageId}/audio:
+    get:
+      tags:
+      - Study Rooms
+      summary: Get voice message audio
+      description: |
+        Returns the audio content of a voice message.
+
+        The authenticated user must be a member
+        of the study group.
+      operationId: getAudio
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Audio retrieved successfully
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: byte
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -251,34 +877,240 @@ paths:
   /api/groups/{groupId}/members:
     get:
       tags:
-      - Group Memberships
+      - Study Groups
       summary: Get study group members
       description: |
-        Returns all members of the specified study group,
-        including username, role and join time.
+        Returns the group's member list.
+
+        PUBLIC group members may be viewed by authenticated
+        users.
+
+        For PRIVATE groups, only an existing OWNER or
+        MEMBER may access the member list.
       operationId: getMembers
       parameters:
       - name: groupId
         in: path
-        description: Unique identifier of the study group
         required: true
         schema:
           type: string
           format: uuid
-        example: 550e8400-e29b-41d4-a716-446655440000
       responses:
         "200":
-          description: Group members retrieved successfully
+          description: OK
           content:
             '*/*':
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/GroupMemberResponse"
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/join-requests:
+    get:
+      tags:
+      - Study Groups
+      summary: Get pending join requests
+      description: |
+        Returns all PENDING join requests for the group.
+
+        Only the group owner may access this endpoint.
+      operationId: getPendingJoinRequests
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroupJoinRequestResponse"
+      security:
+      - bearerAuth: []
+  /api/groups/{groupId}/join-request/me:
+    get:
+      tags:
+      - Study Groups
+      summary: Get my join request
+      description: |
+        Returns the authenticated user's existing join
+        request for the specified group.
+
+        Returns 204 when no request exists.
+      operationId: getMyJoinRequest
+      parameters:
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/GroupJoinRequestResponse"
+      security:
+      - bearerAuth: []
+  /api/groups/mine:
+    get:
+      tags:
+      - Study Groups
+      summary: Get my study groups
+      description: |
+        Returns all groups in which the authenticated
+        user currently has an OWNER or MEMBER membership.
+
+        Both PUBLIC and PRIVATE groups are included.
+      operationId: getMyGroups
+      parameters:
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+          default: ""
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 10
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelGroupResponse"
+      security:
+      - bearerAuth: []
+  /api/friends:
+    get:
+      tags:
+      - Friends
+      summary: Get friend list
+      description: Returns all accepted friends of the authenticated user
+      operationId: getFriends
+      responses:
+        "200":
+          description: Friend list retrieved successfully
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FriendResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/friends/requests/outgoing:
+    get:
+      tags:
+      - Friends
+      summary: Get outgoing friend requests
+      description: Returns pending requests sent by the authenticated user
+      operationId: getOutgoingRequests
+      responses:
+        "200":
+          description: Outgoing requests retrieved successfully
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FriendRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+      security:
+      - bearerAuth: []
+  /api/friends/requests/incoming:
+    get:
+      tags:
+      - Friends
+      summary: Get incoming friend requests
+      description: Returns pending requests received by the authenticated user
+      operationId: getIncomingRequests
+      responses:
+        "200":
+          description: Incoming requests retrieved successfully
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FriendRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+      security:
+      - bearerAuth: []
+  /api/challenges/today:
+    get:
+      tags:
+      - Daily Challenges
+      summary: Get today's daily challenge
+      operationId: getTodayChallenge
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TodayChallengeResponse"
+      security:
+      - bearerAuth: []
+  /api/challenges/streak:
+    get:
+      tags:
+      - Daily Challenges
+      summary: Get daily challenge streak
+      operationId: getStreak
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ChallengeStreakResponse"
+      security:
+      - bearerAuth: []
+  /api/challenges/history:
+    get:
+      tags:
+      - Daily Challenges
+      summary: Get daily challenge history
+      operationId: getHistory
+      parameters:
+      - name: pageable
+        in: query
+        required: true
+        schema:
+          $ref: "#/components/schemas/Pageable"
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelChallengeHistoryResponse"
       security:
       - bearerAuth: []
   /api/auth/me:
@@ -306,28 +1138,70 @@ paths:
   /api/groups/{groupId}/members/me:
     delete:
       tags:
-      - Group Memberships
+      - Study Groups
       summary: Leave a study group
       description: |
-        Removes the currently authenticated user from the study group.
+        Removes the authenticated user's MEMBER
+        membership from the group.
 
-        The group owner cannot leave the group because
-        every study group must have an owner.
+        The OWNER cannot leave their own group.
       operationId: leaveGroup
       parameters:
       - name: groupId
         in: path
-        description: Unique identifier of the study group
         required: true
         schema:
           type: string
           format: uuid
-        example: 550e8400-e29b-41d4-a716-446655440000
       responses:
         "204":
-          description: Left the study group successfully
+          description: No Content
+      security:
+      - bearerAuth: []
+  /api/friends/{friendUserId}:
+    delete:
+      tags:
+      - Friends
+      summary: Remove friend
+      description: Removes an accepted friendship with another user
+      operationId: removeFriend
+      parameters:
+      - name: friendUserId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Friend removed successfully
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+      security:
+      - bearerAuth: []
+  /api/friends/requests/{requestId}:
+    delete:
+      tags:
+      - Friends
+      summary: Cancel sent friend request
+      description: Cancels a pending friend request sent by the authenticated user
+      operationId: cancelRequest
+      parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Friend request cancelled
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -378,6 +1252,32 @@ components:
           example:
             email: must be a well-formed email address
             password: size must be between 8 and 100
+    SendDirectMessageRequest:
+      type: object
+      properties:
+        content:
+          type: string
+          maxLength: 2000
+          minLength: 0
+      required:
+      - content
+    DirectMessageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        senderId:
+          type: string
+          format: uuid
+        receiverId:
+          type: string
+          format: uuid
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     CreateGroupRequest:
       type: object
       description: Request payload for creating a study group
@@ -394,6 +1294,14 @@ components:
           example: A group for students learning distributed systems and microservices.
           maxLength: 1000
           minLength: 0
+        visibility:
+          type: string
+          default: PUBLIC
+          description: Visibility of the study group
+          enum:
+          - PUBLIC
+          - PRIVATE
+          example: PUBLIC
       required:
       - name
     GroupResponse:
@@ -422,11 +1330,216 @@ components:
           type: string
           description: Username of the group owner
           example: hieu
+        visibility:
+          type: string
+          description: Visibility of the study group
+          enum:
+          - PUBLIC
+          - PRIVATE
+          example: PUBLIC
         createdAt:
           type: string
           format: date-time
           description: Time when the study group was created
           example: 2026-10-01T03:00:00Z
+    ChatMessageResponse:
+      type: object
+      description: A message in a study group chat
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the message
+        groupId:
+          type: string
+          format: uuid
+          description: Study group containing this message
+        sender:
+          $ref: "#/components/schemas/ChatSenderResponse"
+          description: Information about the message sender
+        type:
+          type: string
+          description: Message type
+          enum:
+          - TEXT
+          - AUDIO
+          - IMAGE
+          - FILE
+          example: TEXT
+        content:
+          type: string
+          description: Text content of the message
+        mediaUrl:
+          type: string
+          description: Stored media object or URL for media messages
+        durationMs:
+          type: integer
+          format: int32
+          description: The length of voice message
+        createdAt:
+          type: string
+          format: date-time
+          description: Time when the message was sent
+    ChatSenderResponse:
+      type: object
+      description: Basic information about the sender of a chat message
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the sender
+        username:
+          type: string
+          description: Username of the sender
+          example: testuser
+        displayName:
+          type: string
+          description: Display name of the sender
+          example: Test User
+        avatarUrl:
+          type: string
+          description: API URL for retrieving the sender's avatar
+    CreateCallRoomRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+      required:
+      - name
+    CallRoomParticipantResponse:
+      type: object
+      properties:
+        sid:
+          type: string
+        identity:
+          type: string
+        name:
+          type: string
+    CallRoomResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        groupId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdById:
+          type: string
+          format: uuid
+        createdByUsername:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallRoomParticipantResponse"
+    VideoTokenResponse:
+      type: object
+      properties:
+        serverUrl:
+          type: string
+        token:
+          type: string
+        roomName:
+          type: string
+        participantIdentity:
+          type: string
+    FriendRequestResponse:
+      type: object
+      description: Friend request information
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the relationship
+        requester:
+          $ref: "#/components/schemas/FriendUserResponse"
+          description: User who sent the friend request
+        addressee:
+          $ref: "#/components/schemas/FriendUserResponse"
+          description: User who received the friend request
+        status:
+          type: string
+          description: Current relationship status
+          enum:
+          - PENDING
+          - ACCEPTED
+          example: PENDING
+        createdAt:
+          type: string
+          format: date-time
+          description: Time when the friend request was created
+    FriendUserResponse:
+      type: object
+      description: Basic user information used in friendship responses
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the user
+        username:
+          type: string
+          description: Unique username
+          example: testuser
+        displayName:
+          type: string
+          description: Display name
+          example: Test User
+        avatarUrl:
+          type: string
+          description: API URL for retrieving the user's avatar
+          example: /api/users/550e8400-e29b-41d4-a716-446655440000/avatar
+    SubmitDailyChallengeRequest:
+      type: object
+      properties:
+        selectedOption:
+          type: string
+          minLength: 1
+          pattern: "^[ABCDabcd]$"
+      required:
+      - selectedOption
+    ChallengeOptionResponse:
+      type: object
+      properties:
+        key:
+          type: string
+        text:
+          type: string
+    TodayChallengeResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        challengeDate:
+          type: string
+          format: date
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChallengeOptionResponse"
+        completed:
+          type: boolean
+        selectedOption:
+          type: string
+        correct:
+          type: boolean
+        correctOption:
+          type: string
+        explanation:
+          type: string
+        completedAt:
+          type: string
+          format: date-time
     RegisterRequest:
       type: object
       description: Request payload for registering a new user
@@ -513,6 +1626,48 @@ components:
         user:
           $ref: "#/components/schemas/UserResponse"
           description: Information about the authenticated user
+    UpdateProfileRequest:
+      type: object
+      description: Request payload for updating the current user's profile
+      properties:
+        displayName:
+          type: string
+          description: Display name shown to other users
+          example: Kiều Đăng Hiếu
+          maxLength: 100
+          minLength: 0
+        bio:
+          type: string
+          description: Short biography shown on the user's profile
+          example: IT student interested in Software Engineering and AI.
+          maxLength: 500
+          minLength: 0
+      required:
+      - displayName
+    UserProfileResponse:
+      type: object
+      description: Public profile information of a user
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the user
+        username:
+          type: string
+          description: Unique username
+          example: kdhieu
+        displayName:
+          type: string
+          description: Display name shown to other users
+          example: Kiều Đăng Hiếu
+        bio:
+          type: string
+          description: Short biography of the user
+          example: IT student interested in Software Engineering and AI.
+        avatarUrl:
+          type: string
+          description: API URL used to retrieve the user's avatar
+          example: /api/users/550e8400-e29b-41d4-a716-446655440000/avatar
     PageMetadata:
       type: object
       properties:
@@ -528,6 +1683,61 @@ components:
         totalPages:
           type: integer
           format: int64
+    PagedModelUserSearchResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSearchResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+    UserSearchResponse:
+      type: object
+      description: Basic public user information returned by user search
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the user
+        username:
+          type: string
+          description: Unique username
+          example: kdhieu
+        displayName:
+          type: string
+          description: Display name
+          example: Kiều Đăng Hiếu
+        bio:
+          type: string
+          description: Short user biography
+        avatarUrl:
+          type: string
+          description: API URL for retrieving the user's avatar
+          example: /api/users/550e8400-e29b-41d4-a716-446655440000/avatar
+    PagedModelDirectMessageResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/DirectMessageResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+    DirectConversationResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+        lastMessage:
+          $ref: "#/components/schemas/DirectMessageResponse"
     PagedModelGroupResponse:
       type: object
       properties:
@@ -535,6 +1745,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GroupResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+    PagedModelChatMessageResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessageResponse"
         page:
           $ref: "#/components/schemas/PageMetadata"
     GroupMemberResponse:
@@ -562,6 +1781,106 @@ components:
           format: date-time
           description: Time when the user joined the study group
           example: 2026-10-01T03:30:00Z
+    GroupJoinRequestResponse:
+      type: object
+      description: Join request for a private study group
+      properties:
+        id:
+          type: string
+          format: uuid
+        groupId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    FriendResponse:
+      type: object
+      description: Information about one of the authenticated user's friends
+      properties:
+        relationshipId:
+          type: string
+          format: uuid
+          description: Unique identifier of the friendship relationship
+        friend:
+          $ref: "#/components/schemas/FriendUserResponse"
+          description: The other user in this friendship
+        friendsSince:
+          type: string
+          format: date-time
+          description: Time when the friendship was accepted
+    ChallengeStreakResponse:
+      type: object
+      properties:
+        currentStreak:
+          type: integer
+          format: int32
+        longestStreak:
+          type: integer
+          format: int32
+        completedChallenges:
+          type: integer
+          format: int32
+    Pageable:
+      type: object
+      properties:
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+        sort:
+          type: array
+          items:
+            type: string
+    ChallengeHistoryResponse:
+      type: object
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        challengeDate:
+          type: string
+          format: date
+        question:
+          type: string
+        selectedOption:
+          type: string
+        correctOption:
+          type: string
+        correct:
+          type: boolean
+        explanation:
+          type: string
+        completedAt:
+          type: string
+          format: date-time
+    PagedModelChallengeHistoryResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChallengeHistoryResponse"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
     CurrentUserResponse:
       type: object
       description: Basic information about the currently authenticated user
