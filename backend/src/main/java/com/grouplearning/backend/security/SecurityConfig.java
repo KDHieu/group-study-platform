@@ -1,6 +1,5 @@
 package com.grouplearning.backend.security;
 
-import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -27,6 +26,23 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
+
+                        /*
+                         * GSS-28: Health Endpoint Monitoring.
+                         *
+                         * Allow external monitoring agents to access
+                         * status-only health endpoints without JWT.
+                         *
+                         * Detailed health information is disabled
+                         * in application.yml.
+                         */
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness"
+                        ).permitAll()
+
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/register",
