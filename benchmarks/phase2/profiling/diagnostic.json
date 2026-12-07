@@ -1,0 +1,160 @@
+{
+  "requests": 4726,
+  "successful": 4726,
+  "errors": 0,
+  "duration_seconds": 30.051,
+  "throughput_rps": 157.265,
+  "successful_rps": 157.265,
+  "error_rate_percent": 0.0,
+  "mean_ms": 158.695,
+  "p95_ms": 278.15201499993236,
+  "p99_ms": 405.1503760001651,
+  "status_distribution": {
+    "200": 4253,
+    "201": 473
+  },
+  "operations": {
+    "group_discovery": {
+      "requests": 945,
+      "successful": 945,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 31.446,
+      "successful_rps": 31.446,
+      "error_rate_percent": 0.0,
+      "mean_ms": 148.776,
+      "p95_ms": 272.6088740000705,
+      "p99_ms": 358.6515500001042,
+      "status_distribution": {
+        "200": 945
+      }
+    },
+    "user_search": {
+      "requests": 705,
+      "successful": 705,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 23.46,
+      "successful_rps": 23.46,
+      "error_rate_percent": 0.0,
+      "mean_ms": 150.704,
+      "p95_ms": 259.75343000004614,
+      "p99_ms": 395.95172999997885,
+      "status_distribution": {
+        "200": 705
+      }
+    },
+    "my_groups": {
+      "requests": 476,
+      "successful": 476,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 15.84,
+      "successful_rps": 15.84,
+      "error_rate_percent": 0.0,
+      "mean_ms": 138.793,
+      "p95_ms": 241.97512799992182,
+      "p99_ms": 322.87023899993983,
+      "status_distribution": {
+        "200": 476
+      }
+    },
+    "friends": {
+      "requests": 475,
+      "successful": 475,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 15.806,
+      "successful_rps": 15.806,
+      "error_rate_percent": 0.0,
+      "mean_ms": 130.398,
+      "p95_ms": 230.02604700013762,
+      "p99_ms": 321.2267769999926,
+      "status_distribution": {
+        "200": 475
+      }
+    },
+    "message_history": {
+      "requests": 712,
+      "successful": 712,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 23.693,
+      "successful_rps": 23.693,
+      "error_rate_percent": 0.0,
+      "mean_ms": 179.121,
+      "p95_ms": 318.41118500005905,
+      "p99_ms": 462.2495890000664,
+      "status_distribution": {
+        "200": 712
+      }
+    },
+    "send_message": {
+      "requests": 473,
+      "successful": 473,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 15.74,
+      "successful_rps": 15.74,
+      "error_rate_percent": 0.0,
+      "mean_ms": 273.666,
+      "p95_ms": 381.72274300018216,
+      "p99_ms": 2922.6841639999748,
+      "status_distribution": {
+        "201": 473
+      }
+    },
+    "daily_challenge": {
+      "requests": 468,
+      "successful": 468,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 15.573,
+      "successful_rps": 15.573,
+      "error_rate_percent": 0.0,
+      "mean_ms": 145.219,
+      "p95_ms": 254.86550100004024,
+      "p99_ms": 320.3856760001145,
+      "status_distribution": {
+        "200": 468
+      }
+    },
+    "profile": {
+      "requests": 472,
+      "successful": 472,
+      "errors": 0,
+      "duration_seconds": 30.051,
+      "throughput_rps": 15.707,
+      "successful_rps": 15.707,
+      "error_rate_percent": 0.0,
+      "mean_ms": 106.368,
+      "p95_ms": 195.67817699999068,
+      "p99_ms": 248.27358600009575,
+      "status_distribution": {
+        "200": 472
+      }
+    }
+  },
+  "average_host_cpu_percent": 99.39999999999999,
+  "peak_host_cpu_percent": 100.0,
+  "average_backend_cpu_percent": 272.3551724137931,
+  "peak_backend_cpu_percent": 300.6,
+  "average_gateway_cpu_percent": 65.65172413793104,
+  "peak_gateway_cpu_percent": 93.1,
+  "average_backend_rss_mb": 579.3912984913793,
+  "peak_backend_rss_mb": 599.3203125,
+  "average_gateway_rss_mb": 279.46255387931035,
+  "peak_gateway_rss_mb": 280.71875,
+  "average_host_memory_used_mb": 1804.5542834051723,
+  "peak_host_memory_used_mb": 1824.71484375,
+  "cpu_attribution": {
+    "backend": 271.74,
+    "gateway": 66.02,
+    "load_generator": 32.98,
+    "postgres_existing_processes": 17.97
+  },
+  "vus": 25,
+  "jfr_requested": true,
+  "jfr_available": true,
+  "diagnostic_only": true
+}
