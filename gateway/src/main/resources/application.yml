@@ -8,10 +8,12 @@ spring:
         webflux:
           globalcors:
             add-to-simple-url-handler-mapping: true
+
             cors-configurations:
               '[/**]':
                 allowed-origin-patterns:
                   - "http://localhost:*"
+
                 allowed-methods:
                   - GET
                   - POST
@@ -19,8 +21,10 @@ spring:
                   - PATCH
                   - DELETE
                   - OPTIONS
+
                 allowed-headers:
                   - "*"
+
                 allow-credentials: true
 
 services:
@@ -30,3 +34,25 @@ services:
 
 server:
   port: ${SERVER_PORT:8080}
+
+# GSS-28: Health Endpoint Monitoring
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+      show-details: never
+      show-components: never
+
+      group:
+        liveness:
+          include: livenessState
+
+        readiness:
+          include: readinessState
