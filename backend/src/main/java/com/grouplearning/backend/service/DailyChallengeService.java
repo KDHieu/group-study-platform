@@ -13,6 +13,7 @@ import com.grouplearning.backend.exception.NotFoundException;
 import com.grouplearning.backend.repository.DailyChallengeAttemptRepository;
 import com.grouplearning.backend.repository.DailyChallengeRepository;
 import com.grouplearning.backend.repository.UserRepository;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,21 +31,15 @@ import java.util.UUID;
 public class DailyChallengeService {
 
     private static final ZoneId APPLICATION_ZONE =
-            ZoneId.of(
-                    "Asia/Ho_Chi_Minh"
-            );
+            ZoneId.of("Asia/Ho_Chi_Minh");
 
     /*
      * Temporary Phase 1 challenge catalog.
      *
      * A challenge is selected deterministically by date and then
      * persisted in daily_challenges.
-     *
-     * This keeps the feature usable every day without requiring
-     * an administrator or AI challenge generator yet.
      */
-    private static final List<ChallengeSeed>
-            CHALLENGE_CATALOG =
+    private static final List<ChallengeSeed> CHALLENGE_CATALOG =
             List.of(
                     new ChallengeSeed(
                             "Which data structure follows the LIFO principle?",
@@ -147,45 +142,29 @@ public class DailyChallengeService {
                     )
             );
 
-    private final DailyChallengeRepository
-            dailyChallengeRepository;
+    private final DailyChallengeRepository dailyChallengeRepository;
 
-    private final DailyChallengeAttemptRepository
-            attemptRepository;
+    private final DailyChallengeAttemptRepository attemptRepository;
 
-    private final UserRepository
-            userRepository;
+    private final UserRepository userRepository;
 
     public DailyChallengeService(
             DailyChallengeRepository dailyChallengeRepository,
             DailyChallengeAttemptRepository attemptRepository,
             UserRepository userRepository
     ) {
-        this.dailyChallengeRepository =
-                dailyChallengeRepository;
-
-        this.attemptRepository =
-                attemptRepository;
-
-        this.userRepository =
-                userRepository;
+        this.dailyChallengeRepository = dailyChallengeRepository;
+        this.attemptRepository = attemptRepository;
+        this.userRepository = userRepository;
     }
 
     @Transactional
-    public TodayChallengeResponse getTodayChallenge(
-            UUID userId
-    ) {
-        ensureUserExists(
-                userId
-        );
+    public TodayChallengeResponse getTodayChallenge(UUID userId) {
+        ensureUserExists(userId);
 
-        LocalDate today =
-                today();
+        LocalDate today = today();
 
-        DailyChallenge challenge =
-                getOrCreateChallenge(
-                        today
-                );
+        DailyChallenge challenge = getOrCreateChallenge(today);
 
         return attemptRepository
                 .findByChallenge_IdAndUser_Id(
@@ -193,18 +172,16 @@ public class DailyChallengeService {
                         userId
                 )
                 .map(
-                        attempt ->
-                                toTodayResponse(
-                                        challenge,
-                                        attempt
-                                )
+                        attempt -> toTodayResponse(
+                                challenge,
+                                attempt
+                        )
                 )
                 .orElseGet(
-                        () ->
-                                toTodayResponse(
-                                        challenge,
-                                        null
-                                )
+                        () -> toTodayResponse(
+                                challenge,
+                                null
+                        )
                 );
     }
 
@@ -213,15 +190,10 @@ public class DailyChallengeService {
             UUID userId,
             SubmitDailyChallengeRequest request
     ) {
-        User user =
-                findUser(
-                        userId
-                );
+        User user = findUser(userId);
 
         DailyChallenge challenge =
-                getOrCreateChallenge(
-                        today()
-                );
+                getOrCreateChallenge(today());
 
         if (attemptRepository
                 .findByChallenge_IdAndUser_Id(
@@ -236,15 +208,10 @@ public class DailyChallengeService {
         }
 
         String selectedOption =
-                normalizeOption(
-                        request.selectedOption()
-                );
+                normalizeOption(request.selectedOption());
 
         boolean correct =
-                selectedOption.equals(
-                        challenge
-                                .getCorrectOption()
-                );
+                selectedOption.equals(challenge.getCorrectOption());
 
         DailyChallengeAttempt attempt =
                 new DailyChallengeAttempt(
@@ -256,15 +223,9 @@ public class DailyChallengeService {
 
         try {
             DailyChallengeAttempt saved =
-                    attemptRepository
-                            .saveAndFlush(
-                                    attempt
-                            );
+                    attemptRepository.saveAndFlush(attempt);
 
-            return toTodayResponse(
-                    challenge,
-                    saved
-            );
+            return toTodayResponse(challenge, saved);
 
         } catch (DataIntegrityViolationException exception) {
             throw new ConflictException(
@@ -274,49 +235,34 @@ public class DailyChallengeService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ChallengeHistoryResponse>
-    getHistory(
+    public Page<ChallengeHistoryResponse> getHistory(
             UUID userId,
             Pageable pageable
     ) {
-        ensureUserExists(
-                userId
-        );
+        ensureUserExists(userId);
 
         return attemptRepository
                 .findByUser_IdOrderByCompletedAtDesc(
                         userId,
                         pageable
                 )
-                .map(
-                        this::toHistoryResponse
-                );
+                .map(this::toHistoryResponse);
     }
 
     @Transactional(readOnly = true)
-    public ChallengeStreakResponse getStreak(
-            UUID userId
-    ) {
-        ensureUserExists(
-                userId
-        );
+    public ChallengeStreakResponse getStreak(UUID userId) {
+        ensureUserExists(userId);
 
         List<LocalDate> dates =
                 attemptRepository
-                        .findCompletedDates(
-                                userId
-                        )
+                        .findCompletedDates(userId)
                         .stream()
                         .distinct()
                         .toList();
 
         return new ChallengeStreakResponse(
-                calculateCurrentStreak(
-                        dates
-                ),
-                calculateLongestStreak(
-                        dates
-                ),
+                calculateCurrentStreak(dates),
+                calculateLongestStreak(dates),
                 dates.size()
         );
     }
@@ -325,69 +271,60 @@ public class DailyChallengeService {
             LocalDate challengeDate
     ) {
         return dailyChallengeRepository
-                .findByChallengeDate(
-                        challengeDate
-                )
+                .findByChallengeDate(challengeDate)
                 .orElseGet(
-                        () ->
-                                createChallenge(
-                                        challengeDate
-                                )
+                        () -> createChallenge(challengeDate)
                 );
     }
 
+    /*
+     * PostgreSQL handles concurrent creation atomically.
+     *
+     * ON CONFLICT DO NOTHING avoids a unique constraint
+     * violation and keeps the transaction usable.
+     *
+     * Under READ COMMITTED, the subsequent SELECT can
+     * retrieve the challenge inserted by this transaction
+     * or another transaction that has already committed.
+     */
     private DailyChallenge createChallenge(
             LocalDate challengeDate
     ) {
         long indexValue =
                 Math.floorMod(
-                        challengeDate
-                                .toEpochDay(),
-                        CHALLENGE_CATALOG
-                                .size()
+                        challengeDate.toEpochDay(),
+                        CHALLENGE_CATALOG.size()
                 );
 
         ChallengeSeed seed =
-                CHALLENGE_CATALOG.get(
-                        (int) indexValue
+                CHALLENGE_CATALOG.get((int) indexValue);
+
+        dailyChallengeRepository.insertIfAbsent(
+                UUID.randomUUID(),
+                challengeDate,
+                seed.question(),
+                seed.optionA(),
+                seed.optionB(),
+                seed.optionC(),
+                seed.optionD(),
+                seed.correctOption(),
+                seed.explanation()
+        );
+
+        return dailyChallengeRepository
+                .findByChallengeDate(challengeDate)
+                .orElseThrow(
+                        () -> new IllegalStateException(
+                                "Daily challenge could not be created or retrieved"
+                        )
                 );
-
-        DailyChallenge challenge =
-                new DailyChallenge(
-                        challengeDate,
-                        seed.question(),
-                        seed.optionA(),
-                        seed.optionB(),
-                        seed.optionC(),
-                        seed.optionD(),
-                        seed.correctOption(),
-                        seed.explanation()
-                );
-
-        try {
-            return dailyChallengeRepository
-                    .saveAndFlush(
-                            challenge
-                    );
-
-        } catch (DataIntegrityViolationException exception) {
-            return dailyChallengeRepository
-                    .findByChallengeDate(
-                            challengeDate
-                    )
-                    .orElseThrow(
-                            () ->
-                                    exception
-                    );
-        }
     }
 
     private TodayChallengeResponse toTodayResponse(
             DailyChallenge challenge,
             DailyChallengeAttempt attempt
     ) {
-        boolean completed =
-                attempt != null;
+        boolean completed = attempt != null;
 
         return new TodayChallengeResponse(
                 challenge.getId(),
@@ -440,8 +377,7 @@ public class DailyChallengeService {
     private ChallengeHistoryResponse toHistoryResponse(
             DailyChallengeAttempt attempt
     ) {
-        DailyChallenge challenge =
-                attempt.getChallenge();
+        DailyChallenge challenge = attempt.getChallenge();
 
         return new ChallengeHistoryResponse(
                 challenge.getId(),
@@ -463,68 +399,39 @@ public class DailyChallengeService {
         }
 
         List<LocalDate> dates =
-                new ArrayList<>(
-                        completedDates
-                );
+                new ArrayList<>(completedDates);
 
-        dates.sort(
-                LocalDate::compareTo
-        );
+        dates.sort(LocalDate::compareTo);
 
-        LocalDate latest =
-                dates.get(
-                        dates.size() - 1
-                );
+        LocalDate latest = dates.get(dates.size() - 1);
 
-        LocalDate today =
-                today();
+        LocalDate today = today();
 
-        LocalDate yesterday =
-                today.minusDays(
-                        1
-                );
+        LocalDate yesterday = today.minusDays(1);
 
-        if (
-                !latest.equals(today) &&
-                        !latest.equals(yesterday)
-        ) {
+        if (!latest.equals(today)
+                && !latest.equals(yesterday)) {
             return 0;
         }
 
         int streak = 1;
 
-        LocalDate expected =
-                latest.minusDays(
-                        1
-                );
+        LocalDate expected = latest.minusDays(1);
 
         for (
-                int index =
-                dates.size() - 2;
+                int index = dates.size() - 2;
                 index >= 0;
                 index--
         ) {
-            LocalDate date =
-                    dates.get(
-                            index
-                    );
+            LocalDate date = dates.get(index);
 
             if (date.equals(expected)) {
                 streak++;
-
-                expected =
-                        expected.minusDays(
-                                1
-                        );
-
+                expected = expected.minusDays(1);
                 continue;
             }
 
-            if (
-                    date.isBefore(
-                            expected
-                    )
-            ) {
+            if (date.isBefore(expected)) {
                 break;
             }
         }
@@ -540,13 +447,9 @@ public class DailyChallengeService {
         }
 
         List<LocalDate> dates =
-                new ArrayList<>(
-                        completedDates
-                );
+                new ArrayList<>(completedDates);
 
-        dates.sort(
-                LocalDate::compareTo
-        );
+        dates.sort(LocalDate::compareTo);
 
         int longest = 1;
         int current = 1;
@@ -556,30 +459,15 @@ public class DailyChallengeService {
                 index < dates.size();
                 index++
         ) {
-            LocalDate previous =
-                    dates.get(
-                            index - 1
-                    );
+            LocalDate previous = dates.get(index - 1);
 
-            LocalDate currentDate =
-                    dates.get(
-                            index
-                    );
+            LocalDate currentDate = dates.get(index);
 
-            if (
-                    currentDate.equals(
-                            previous.plusDays(
-                                    1
-                            )
-                    )
-            ) {
+            if (currentDate.equals(previous.plusDays(1))) {
                 current++;
 
-                longest =
-                        Math.max(
-                                longest,
-                                current
-                        );
+                longest = Math.max(longest, current);
+
             } else {
                 current = 1;
             }
@@ -588,9 +476,7 @@ public class DailyChallengeService {
         return longest;
     }
 
-    private String normalizeOption(
-            String value
-    ) {
+    private String normalizeOption(String value) {
         if (value == null) {
             throw new IllegalArgumentException(
                     "Selected option is required"
@@ -598,22 +484,11 @@ public class DailyChallengeService {
         }
 
         String normalized =
-                value
-                        .trim()
-                        .toUpperCase(
-                                Locale.ROOT
-                        );
+                value.trim().toUpperCase(Locale.ROOT);
 
-        if (
-                !List.of(
-                        "A",
-                        "B",
-                        "C",
-                        "D"
-                ).contains(
-                        normalized
-                )
-        ) {
+        if (!List.of("A", "B", "C", "D")
+                .contains(normalized)) {
+
             throw new IllegalArgumentException(
                     "Selected option must be A, B, C or D"
             );
@@ -623,38 +498,22 @@ public class DailyChallengeService {
     }
 
     private LocalDate today() {
-        return LocalDate.now(
-                APPLICATION_ZONE
-        );
+        return LocalDate.now(APPLICATION_ZONE);
     }
 
-    private void ensureUserExists(
-            UUID userId
-    ) {
-        if (
-                !userRepository
-                        .existsById(
-                                userId
-                        )
-        ) {
-            throw new NotFoundException(
-                    "User not found"
-            );
+    private void ensureUserExists(UUID userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new NotFoundException("User not found");
         }
     }
 
-    private User findUser(
-            UUID userId
-    ) {
+    private User findUser(UUID userId) {
         return userRepository
-                .findById(
-                        userId
-                )
+                .findById(userId)
                 .orElseThrow(
-                        () ->
-                                new NotFoundException(
-                                        "User not found"
-                                )
+                        () -> new NotFoundException(
+                                "User not found"
+                        )
                 );
     }
 
