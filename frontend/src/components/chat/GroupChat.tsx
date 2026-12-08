@@ -3,20 +3,30 @@ import {
     useRef,
     useState,
 } from "react"
-import type {
-    Client,
-} from "@stomp/stompjs"
+
+import type { Client } from "@stomp/stompjs"
+
 import {
     Loader2,
+    MessageCircle,
     Send,
 } from "lucide-react"
 
 import { chatApi } from "@/api/chatApi"
 import { createChatClient } from "@/api/chatSocket"
+
 import VoiceMessagePlayer from "@/components/chat/VoiceMessagePlayer"
 import VoiceRecorder from "@/components/chat/VoiceRecorder"
+
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+
+import {
+    Avatar,
+    AvatarFallback,
+    AvatarImage,
+} from "@/components/ui/avatar"
+
 import type {
     ChatMessage,
     TypingEvent,
@@ -35,67 +45,44 @@ function resolveAvatarUrl(
     }
 
     if (
-        avatarUrl.startsWith(
-            "http://",
-        ) ||
-        avatarUrl.startsWith(
-            "https://",
-        )
+        avatarUrl.startsWith("http://")
+        || avatarUrl.startsWith("https://")
     ) {
         return avatarUrl
     }
 
     const apiBaseUrl =
-        import.meta.env
-            .VITE_API_BASE_URL ??
-        "http://localhost:8080/api"
+        import.meta.env.VITE_API_BASE_URL
+        ?? "http://localhost:8080/api"
 
     const apiOrigin =
-        apiBaseUrl.replace(
-            /\/api\/?$/,
-            "",
-        )
+        apiBaseUrl.replace(/\/api\/?$/, "")
 
     return `${apiOrigin}${
-        avatarUrl.startsWith("/")
-            ? ""
-            : "/"
+        avatarUrl.startsWith("/") ? "" : "/"
     }${avatarUrl}`
 }
 
-function getInitials(
-    displayName: string,
-): string {
+function getInitials(displayName: string): string {
     const parts =
-        displayName
-            .trim()
-            .split(/\s+/)
-            .filter(Boolean)
+        displayName.trim().split(/\s+/).filter(Boolean)
 
     if (parts.length === 0) {
         return "?"
     }
 
     if (parts.length === 1) {
-        return parts[0]
-            .charAt(0)
-            .toUpperCase()
+        return parts[0].charAt(0).toUpperCase()
     }
 
     return (
-        parts[0].charAt(0) +
-        parts[
-        parts.length - 1
-            ].charAt(0)
+        parts[0].charAt(0)
+        + parts[parts.length - 1].charAt(0)
     ).toUpperCase()
 }
 
-function formatMessageTime(
-    createdAt: string,
-): string {
-    return new Date(
-        createdAt,
-    ).toLocaleTimeString(
+function formatMessageTime(createdAt: string): string {
+    return new Date(createdAt).toLocaleTimeString(
         [],
         {
             hour: "2-digit",
@@ -104,264 +91,186 @@ function formatMessageTime(
     )
 }
 
+function formatMessageDate(createdAt: string): string {
+    return new Date(createdAt).toLocaleDateString(
+        [],
+        {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+        },
+    )
+}
+
+const avatarColors = [
+    "bg-primary/12 text-primary",
+    "bg-info/12 text-info",
+    "bg-success/12 text-success",
+    "bg-streak/12 text-streak",
+    "bg-violet-500/12 text-violet-700 dark:text-violet-300",
+]
+
+function avatarColor(id: string): string {
+    let hash = 0
+
+    for (let index = 0; index < id.length; index++) {
+        hash = (
+            Math.imul(31, hash)
+            + id.charCodeAt(index)
+        ) >>> 0
+    }
+
+    return avatarColors[hash % avatarColors.length]
+}
+
 export default function GroupChat({
                                       groupId,
                                       currentUserId,
                                   }: GroupChatProps) {
     const clientRef =
-        useRef<Client | null>(
-            null,
-        )
+        useRef<Client | null>(null)
 
     const typingTimeoutRef =
-        useRef<number | null>(
-            null,
-        )
+        useRef<number | null>(null)
 
     const bottomRef =
-        useRef<HTMLDivElement | null>(
-            null,
-        )
+        useRef<HTMLDivElement | null>(null)
 
-    const [
-        messages,
-        setMessages,
-    ] =
-        useState<ChatMessage[]>(
-            [],
-        )
+    const [messages, setMessages] =
+        useState<ChatMessage[]>([])
 
-    const [
-        message,
-        setMessage,
-    ] = useState("")
+    const [message, setMessage] =
+        useState("")
 
-    const [
-        typingUsers,
-        setTypingUsers,
-    ] =
-        useState<
-            Record<
-                string,
-                TypingEvent
-            >
-        >({})
+    const [typingUsers, setTypingUsers] =
+        useState<Record<string, TypingEvent>>({})
 
-    const [
-        connected,
-        setConnected,
-    ] = useState(false)
+    const [connected, setConnected] =
+        useState(false)
 
-    const [
-        loading,
-        setLoading,
-    ] = useState(true)
+    const [loading, setLoading] =
+        useState(true)
 
-    const [
-        loadingOlder,
-        setLoadingOlder,
-    ] = useState(false)
+    const [loadingOlder, setLoadingOlder] =
+        useState(false)
 
     const [page, setPage] =
         useState(0)
 
-    const [
-        hasMore,
-        setHasMore,
-    ] = useState(false)
+    const [hasMore, setHasMore] =
+        useState(false)
 
-    const [
-        error,
-        setError,
-    ] =
-        useState<string | null>(
-            null,
-        )
+    const [error, setError] =
+        useState<string | null>(null)
 
     function scrollToBottom(
-        behavior: ScrollBehavior =
-        "smooth",
+        behavior: ScrollBehavior = "smooth",
     ) {
-        bottomRef.current?.scrollIntoView(
-            {
-                behavior,
-            },
-        )
+        const reducedMotion =
+            window.matchMedia(
+                "(prefers-reduced-motion: reduce)",
+            ).matches
+
+        bottomRef.current?.scrollIntoView({
+            behavior: reducedMotion ? "auto" : behavior,
+        })
     }
 
-    function appendMessage(
-        incoming: ChatMessage,
-    ) {
-        setMessages(
-            (current) => {
-                const alreadyExists =
-                    current.some(
-                        (
-                            item,
-                        ) =>
-                            item.id ===
-                            incoming.id,
-                    )
+    function appendMessage(incoming: ChatMessage) {
+        setMessages(current => {
+            if (current.some(item => item.id === incoming.id)) {
+                return current
+            }
 
-                if (
-                    alreadyExists
-                ) {
-                    return current
-                }
-
-                return [
-                    ...current,
-                    incoming,
-                ]
-            },
-        )
+            return [...current, incoming]
+        })
     }
 
-    function updateTypingUser(
-        event: TypingEvent,
-    ) {
-        setTypingUsers(
-            (current) => {
-                const next = {
-                    ...current,
-                }
+    function updateTypingUser(event: TypingEvent) {
+        setTypingUsers(current => {
+            const next = { ...current }
 
-                if (
-                    event.typing
-                ) {
-                    next[
-                        event.userId
-                        ] = event
-                } else {
-                    delete next[
-                        event.userId
-                        ]
-                }
+            if (event.typing) {
+                next[event.userId] = event
+            } else {
+                delete next[event.userId]
+            }
 
-                return next
-            },
-        )
+            return next
+        })
     }
 
-    function publishTyping(
-        typing: boolean,
-    ) {
-        const client =
-            clientRef.current
+    function publishTyping(typing: boolean) {
+        const client = clientRef.current
 
-        if (
-            !client?.connected
-        ) {
+        if (!client?.connected) {
             return
         }
 
         client.publish({
-            destination:
-                `/app/groups/${groupId}/typing`,
-            body: JSON.stringify({
-                typing,
-            }),
+            destination: `/app/groups/${groupId}/typing`,
+            body: JSON.stringify({ typing }),
         })
     }
 
-    function handleMessageChange(
-        value: string,
-    ) {
+    function handleMessageChange(value: string) {
         setMessage(value)
 
         if (!connected) {
             return
         }
 
-        publishTyping(
-            value.trim()
-                .length > 0,
-        )
+        publishTyping(value.trim().length > 0)
 
-        if (
-            typingTimeoutRef.current !==
-            null
-        ) {
-            window.clearTimeout(
-                typingTimeoutRef.current,
-            )
+        if (typingTimeoutRef.current !== null) {
+            window.clearTimeout(typingTimeoutRef.current)
         }
 
         if (!value.trim()) {
-            typingTimeoutRef.current =
-                null
-
+            typingTimeoutRef.current = null
             return
         }
 
         typingTimeoutRef.current =
-            window.setTimeout(
-                () => {
-                    publishTyping(
-                        false,
-                    )
-
-                    typingTimeoutRef.current =
-                        null
-                },
-                1200,
-            )
+            window.setTimeout(() => {
+                publishTyping(false)
+                typingTimeoutRef.current = null
+            }, 1200)
     }
 
     function sendMessage() {
-        const client =
-            clientRef.current
+        const client = clientRef.current
+        const content = message.trim()
 
-        const content =
-            message.trim()
-
-        if (
-            !client?.connected ||
-            !content
-        ) {
+        if (!client?.connected || !content) {
             return
         }
 
         client.publish({
-            destination:
-                `/app/groups/${groupId}/messages`,
-            body: JSON.stringify({
-                content,
-            }),
+            destination: `/app/groups/${groupId}/messages`,
+            body: JSON.stringify({ content }),
         })
 
         publishTyping(false)
 
-        if (
-            typingTimeoutRef.current !==
-            null
-        ) {
-            window.clearTimeout(
-                typingTimeoutRef.current,
-            )
-
-            typingTimeoutRef.current =
-                null
+        if (typingTimeoutRef.current !== null) {
+            window.clearTimeout(typingTimeoutRef.current)
+            typingTimeoutRef.current = null
         }
 
         setMessage("")
     }
 
     async function loadOlderMessages() {
-        if (
-            loadingOlder ||
-            !hasMore
-        ) {
+        if (loadingOlder || !hasMore) {
             return
         }
 
-        const nextPage =
-            page + 1
+        const nextPage = page + 1
 
         try {
-            setLoadingOlder(
-                true,
-            )
+            setLoadingOlder(true)
 
             const response =
                 await chatApi.getMessageHistory(
@@ -371,59 +280,32 @@ export default function GroupChat({
                 )
 
             const olderMessages =
-                [
-                    ...response.content,
-                ].reverse()
+                [...response.content].reverse()
 
-            setMessages(
-                (current) => {
-                    const existingIds =
-                        new Set(
-                            current.map(
-                                (
-                                    item,
-                                ) =>
-                                    item.id,
-                            ),
-                        )
+            setMessages(current => {
+                const existingIds =
+                    new Set(current.map(item => item.id))
 
-                    const uniqueOlder =
-                        olderMessages.filter(
-                            (
-                                item,
-                            ) =>
-                                !existingIds.has(
-                                    item.id,
-                                ),
-                        )
+                const uniqueOlder =
+                    olderMessages.filter(
+                        item => !existingIds.has(item.id),
+                    )
 
-                    return [
-                        ...uniqueOlder,
-                        ...current,
-                    ]
-                },
-            )
+                return [...uniqueOlder, ...current]
+            })
 
-            setPage(
-                response.page
-                    .number,
-            )
+            setPage(response.page.number)
 
             setHasMore(
-                response.page
-                    .number +
-                1 <
-                response.page
-                    .totalPages,
+                response.page.number + 1
+                < response.page.totalPages,
             )
+
         } catch {
-            setError(
-                "Could not load older messages.",
-            )
+            setError("Could not load older messages.")
+
         } finally {
-            setLoadingOlder(
-                false,
-            )
+            setLoadingOlder(false)
         }
     }
 
@@ -439,8 +321,7 @@ export default function GroupChat({
     }
 
     useEffect(() => {
-        let cancelled =
-            false
+        let cancelled = false
 
         async function loadInitialMessages() {
             try {
@@ -462,38 +343,24 @@ export default function GroupChat({
                 }
 
                 setMessages(
-                    [
-                        ...response.content,
-                    ].reverse(),
+                    [...response.content].reverse(),
                 )
 
-                setPage(
-                    response.page
-                        .number,
-                )
+                setPage(response.page.number)
 
                 setHasMore(
-                    response.page
-                        .number +
-                    1 <
-                    response.page
-                        .totalPages,
+                    response.page.number + 1
+                    < response.page.totalPages,
                 )
+
             } catch {
-                if (
-                    !cancelled
-                ) {
-                    setError(
-                        "Could not load chat history.",
-                    )
+                if (!cancelled) {
+                    setError("Could not load chat history.")
                 }
+
             } finally {
-                if (
-                    !cancelled
-                ) {
-                    setLoading(
-                        false,
-                    )
+                if (!cancelled) {
+                    setLoading(false)
                 }
             }
         }
@@ -501,182 +368,128 @@ export default function GroupChat({
         void loadInitialMessages()
 
         return () => {
-            cancelled =
-                true
+            cancelled = true
         }
     }, [groupId])
 
     useEffect(() => {
-        const client =
-            createChatClient(
-                () => {
-                    setConnected(
-                        true,
-                    )
+        const client = createChatClient(
+            () => {
+                setConnected(true)
+                setError(null)
 
-                    setError(null)
+                client.subscribe(
+                    `/topic/groups/${groupId}/messages`,
+                    frame => {
+                        try {
+                            const incoming =
+                                JSON.parse(frame.body) as ChatMessage
 
-                    client.subscribe(
-                        `/topic/groups/${groupId}/messages`,
-                        (
-                            frame,
-                        ) => {
-                            try {
-                                const incoming =
-                                    JSON.parse(
-                                        frame.body,
-                                    ) as ChatMessage
+                            appendMessage(incoming)
 
-                                appendMessage(
-                                    incoming,
-                                )
+                            window.setTimeout(
+                                () => scrollToBottom(),
+                                0,
+                            )
+                        } catch {
+                            setError(
+                                "Received an invalid chat message.",
+                            )
+                        }
+                    },
+                )
 
-                                window.setTimeout(
-                                    () =>
-                                        scrollToBottom(),
-                                    0,
-                                )
-                            } catch {
-                                setError(
-                                    "Received an invalid chat message.",
-                                )
-                            }
-                        },
-                    )
+                client.subscribe(
+                    `/topic/groups/${groupId}/typing`,
+                    frame => {
+                        try {
+                            const event =
+                                JSON.parse(frame.body) as TypingEvent
 
-                    client.subscribe(
-                        `/topic/groups/${groupId}/typing`,
-                        (
-                            frame,
-                        ) => {
-                            try {
-                                const event =
-                                    JSON.parse(
-                                        frame.body,
-                                    ) as TypingEvent
+                            updateTypingUser(event)
+                        } catch {
+                            setError(
+                                "Received an invalid typing event.",
+                            )
+                        }
+                    },
+                )
+            },
 
-                                updateTypingUser(
-                                    event,
-                                )
-                            } catch {
-                                setError(
-                                    "Received an invalid typing event.",
-                                )
-                            }
-                        },
-                    )
-                },
+            socketError => {
+                setError(socketError)
+            },
 
-                (
-                    socketError,
-                ) => {
-                    setError(
-                        socketError,
-                    )
-                },
+            () => {
+                setConnected(false)
+                setTypingUsers({})
+            },
+        )
 
-                () => {
-                    setConnected(
-                        false,
-                    )
-
-                    setTypingUsers(
-                        {},
-                    )
-                },
-            )
-
-        clientRef.current =
-            client
-
+        clientRef.current = client
         client.activate()
 
         return () => {
-            if (
-                typingTimeoutRef.current !==
-                null
-            ) {
-                window.clearTimeout(
-                    typingTimeoutRef.current,
-                )
+            if (typingTimeoutRef.current !== null) {
+                window.clearTimeout(typingTimeoutRef.current)
+                typingTimeoutRef.current = null
             }
 
-            if (
-                client.connected
-            ) {
+            if (client.connected) {
                 client.publish({
-                    destination:
-                        `/app/groups/${groupId}/typing`,
-                    body: JSON.stringify(
-                        {
-                            typing: false,
-                        },
-                    ),
+                    destination: `/app/groups/${groupId}/typing`,
+                    body: JSON.stringify({
+                        typing: false,
+                    }),
                 })
             }
 
             void client.deactivate()
-
-            clientRef.current =
-                null
+            clientRef.current = null
         }
     }, [groupId])
 
     useEffect(() => {
         if (!loading) {
-            scrollToBottom(
-                "auto",
-            )
+            scrollToBottom("auto")
         }
     }, [loading])
 
     const visibleTypingUsers =
-        Object.values(
-            typingUsers,
-        ).filter(
-            (
-                typingUser,
-            ) =>
-                typingUser.userId !==
-                currentUserId,
+        Object.values(typingUsers).filter(
+            typingUser =>
+                typingUser.userId !== currentUserId,
         )
 
     const typingMessage =
-        visibleTypingUsers.length >
-        0
+        visibleTypingUsers.length > 0
             ? `${visibleTypingUsers
-                .map(
-                    (
-                        typingUser,
-                    ) =>
-                        typingUser.displayName,
-                )
+                .map(user => user.displayName)
                 .join(", ")} ${
-                visibleTypingUsers.length ===
-                1
+                visibleTypingUsers.length === 1
                     ? "is"
                     : "are"
             } typing...`
             : ""
 
     return (
-        <div className="flex h-full min-h-0 flex-col bg-background">
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+        <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+
+            {/* Conversation feed */}
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 py-4 sm:px-5">
+
                 {hasMore && (
-                    <div className="mb-6 flex justify-center">
+                    <div className="mb-4 flex justify-center">
                         <Button
                             size="sm"
                             variant="outline"
-                            disabled={
-                                loadingOlder
-                            }
-                            onClick={() =>
-                                void loadOlderMessages()
-                            }
+                            disabled={loadingOlder}
+                            onClick={() => void loadOlderMessages()}
                         >
                             {loadingOlder ? (
                                 <>
-                                    <Loader2 className="animate-spin" />
+                                    <Loader2 className="animate-spin motion-reduce:animate-none" />
                                     Loading...
                                 </>
                             ) : (
@@ -687,239 +500,259 @@ export default function GroupChat({
                 )}
 
                 {loading ? (
-                    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                        <Loader2 className="mr-2 size-4 animate-spin" />
+                    <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
                         Loading messages...
                     </div>
-                ) : messages.length ===
-                0 ? (
-                    <div className="flex h-full items-center justify-center">
+                ) : messages.length === 0 ? (
+                    <div className="flex h-full items-center justify-center px-5">
                         <div className="max-w-sm text-center">
-                            <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-muted">
-                                <Send className="size-5 text-muted-foreground" />
+                            <div className="icon-tile icon-tile-primary mx-auto mb-4 size-14 rounded-xl">
+                                <MessageCircle className="size-6" />
                             </div>
 
-                            <p className="font-medium">
-                                No messages
-                                yet
+                            <p className="font-semibold">
+                                {error
+                                    ? "Unable to load conversation"
+                                    : "Start a conversation"}
                             </p>
 
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                Start the
-                                conversation
-                                with your study
-                                group.
+                            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                                {error
+                                    ? "Please check your connection."
+                                    : "Send a message to your study group to get started."}
                             </p>
                         </div>
                     </div>
                 ) : (
-                    <div className="space-y-3">
-                        {messages.map(
-                            (
-                                chatMessage,
-                            ) => {
-                                const ownMessage =
-                                    chatMessage
-                                        .sender
-                                        .id ===
-                                    currentUserId
+                    <div className="space-y-1">
+                        {messages.map((chatMessage, index) => {
+                            const sender = chatMessage.sender
 
-                                const avatarUrl =
-                                    resolveAvatarUrl(
-                                        chatMessage
-                                            .sender
-                                            .avatarUrl,
-                                    )
+                            const ownMessage =
+                                sender.id === currentUserId
 
-                                return (
-                                    <div
-                                        key={
-                                            chatMessage.id
-                                        }
-                                        className={`flex items-end gap-2 ${
-                                            ownMessage
-                                                ? "justify-end"
-                                                : "justify-start"
-                                        }`}
+                            const avatarUrl =
+                                resolveAvatarUrl(sender.avatarUrl)
+
+                            const dateLabel =
+                                formatMessageDate(chatMessage.createdAt)
+
+                            const showDate =
+                                index === 0
+                                || dateLabel !== formatMessageDate(
+                                    messages[index - 1].createdAt,
+                                )
+
+                            return (
+                                <div key={chatMessage.id}>
+
+                                    {showDate && (
+                                        <div className="flex items-center gap-3 px-2 pb-3 pt-4">
+                                            <div className="h-px flex-1 bg-border" />
+
+                                            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                                                {dateLabel}
+                                            </span>
+
+                                            <div className="h-px flex-1 bg-border" />
+                                        </div>
+                                    )}
+
+                                    <article
+                                        className={`
+                                            flex min-w-0
+                                            items-start gap-3
+                                            rounded-lg px-2.5 py-3
+                                            transition-colors duration-150
+                                            ${ownMessage
+                                            ? "bg-primary/5 hover:bg-primary/8"
+                                            : "hover:bg-muted/60"}
+                                        `}
                                     >
-                                        {!ownMessage && (
-                                            <div className="mb-5 shrink-0">
-                                                {avatarUrl ? (
-                                                    <img
-                                                        src={
-                                                            avatarUrl
-                                                        }
-                                                        alt={
-                                                            chatMessage
-                                                                .sender
-                                                                .displayName
-                                                        }
-                                                        className="size-8 rounded-full object-cover"
-                                                    />
-                                                ) : (
-                                                    <div className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                                                        {getInitials(
-                                                            chatMessage
-                                                                .sender
-                                                                .displayName,
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-
-                                        <div
-                                            className={`max-w-[75%] md:max-w-[65%] ${
-                                                ownMessage
-                                                    ? "items-end text-right"
-                                                    : "items-start"
-                                            } flex flex-col`}
-                                        >
-                                            {!ownMessage && (
-                                                <p className="mb-1 px-1 text-xs font-medium text-muted-foreground">
-                                                    {
-                                                        chatMessage
-                                                            .sender
-                                                            .displayName
-                                                    }
-                                                </p>
+                                        <Avatar className="mt-0.5 size-9 shrink-0 sm:size-10">
+                                            {avatarUrl && (
+                                                <AvatarImage
+                                                    src={avatarUrl}
+                                                    alt={sender.displayName}
+                                                />
                                             )}
 
-                                            <div
-                                                className={`break-words rounded-2xl px-4 py-2.5 text-sm ${
-                                                    ownMessage
-                                                        ? "rounded-br-md bg-primary text-primary-foreground"
-                                                        : "rounded-bl-md bg-muted text-foreground"
-                                                }`}
+                                            <AvatarFallback
+                                                className={`text-xs font-semibold ${avatarColor(sender.id)}`}
                                             >
-                                                {chatMessage.type ===
-                                                "TEXT" ? (
-                                                    chatMessage.content
-                                                ) : chatMessage.type ===
-                                                "AUDIO" &&
-                                                chatMessage.mediaUrl ? (
-                                                    <VoiceMessagePlayer
-                                                        mediaUrl={
-                                                            chatMessage.mediaUrl
-                                                        }
-                                                        durationMs={
-                                                            chatMessage.durationMs
-                                                        }
-                                                    />
-                                                ) : (
-                                                    `[${chatMessage.type}]`
+                                                {getInitials(sender.displayName)}
+                                            </AvatarFallback>
+                                        </Avatar>
+
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                                <span
+                                                    className={`break-all text-sm font-semibold ${
+                                                        ownMessage
+                                                            ? "text-primary"
+                                                            : "text-foreground"
+                                                    }`}
+                                                >
+                                                    {sender.displayName}
+                                                </span>
+
+                                                {ownMessage && (
+                                                    <span className="text-[10px] font-medium text-muted-foreground">
+                                                        You
+                                                    </span>
                                                 )}
+
+                                                <time
+                                                    dateTime={chatMessage.createdAt}
+                                                    className="text-[11px] text-muted-foreground"
+                                                >
+                                                    {formatMessageTime(
+                                                        chatMessage.createdAt,
+                                                    )}
+                                                </time>
                                             </div>
 
-                                            <p className="mt-1 px-1 text-[11px] text-muted-foreground">
-                                                {formatMessageTime(
-                                                    chatMessage.createdAt,
+                                            <div className="mt-1 min-w-0">
+                                                {chatMessage.type === "TEXT" ? (
+                                                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+                                                        {chatMessage.content}
+                                                    </p>
+                                                ) : (
+                                                    chatMessage.type === "AUDIO"
+                                                    && chatMessage.mediaUrl
+                                                ) ? (
+                                                    <div className="mt-2 w-fit max-w-full overflow-x-auto rounded-xl border bg-card p-3">
+                                                        <VoiceMessagePlayer
+                                                            mediaUrl={chatMessage.mediaUrl}
+                                                            durationMs={chatMessage.durationMs}
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        [{chatMessage.type}]
+                                                    </p>
                                                 )}
-                                            </p>
+                                            </div>
                                         </div>
-                                    </div>
-                                )
-                            },
-                        )}
+                                    </article>
+                                </div>
+                            )
+                        })}
 
-                        <div
-                            ref={
-                                bottomRef
-                            }
-                        />
+                        <div ref={bottomRef} />
                     </div>
                 )}
             </div>
 
-            <div className="shrink-0 border-t bg-background px-4 py-3">
+            {/* Message composer */}
+
+            <div className="shrink-0 bg-background px-3 pb-4 pt-2 sm:px-5">
+
                 {error && (
-                    <p className="mb-2 text-xs text-destructive">
+                    <div
+                        role="alert"
+                        className="mb-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                    >
                         {error}
-                    </p>
+                    </div>
                 )}
 
-                <div className="mb-1 flex min-h-5 items-center justify-between gap-4">
-                    <p className="truncate text-xs text-muted-foreground">
-                        {
-                            typingMessage
-                        }
-                    </p>
+                <div className="mb-2 flex min-h-5 items-center justify-between gap-3 px-1">
+                    <div className="min-w-0 flex-1">
+                        {typingMessage && (
+                            <p
+                                aria-live="polite"
+                                className="truncate text-xs text-muted-foreground"
+                            >
+                                {typingMessage}
+                            </p>
+                        )}
+                    </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
                         <span
-                            className={`size-2 rounded-full ${
+                            className={`size-1.5 rounded-full ${
                                 connected
-                                    ? "bg-green-500"
-                                    : "bg-muted-foreground"
+                                    ? "bg-success"
+                                    : "bg-warning"
                             }`}
                         />
 
                         {connected
-                            ? "Live"
+                            ? "Connected"
                             : "Connecting..."}
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1">
-                        <Input
-                            placeholder="Write a message..."
-                            value={
-                                message
+                <div className="
+                    flex min-w-0 items-center
+                    gap-2 rounded-xl border
+                    bg-card p-2
+                    transition-colors
+                    focus-within:border-ring/60
+                ">
+                    <Input
+                        placeholder={
+                            connected
+                                ? "Write a message..."
+                                : "Connecting to room..."
+                        }
+                        aria-label="Write a message"
+                        value={message}
+                        disabled={!connected}
+                        maxLength={2000}
+                        className="
+                            h-10 min-w-0 flex-1
+                            border-transparent
+                            bg-transparent px-3
+                            shadow-none
+                            focus-visible:border-transparent
+                            focus-visible:ring-0
+                            dark:bg-transparent
+                        "
+                        onChange={event =>
+                            handleMessageChange(event.target.value)
+                        }
+                        onKeyDown={event => {
+                            if (
+                                event.key === "Enter"
+                                && !event.shiftKey
+                                && !event.nativeEvent.isComposing
+                            ) {
+                                event.preventDefault()
+                                sendMessage()
                             }
-                            disabled={
-                                !connected
-                            }
-                            maxLength={
-                                2000
-                            }
-                            className="h-11 rounded-full bg-muted/40 px-4"
-                            onChange={(
-                                event,
-                            ) =>
-                                handleMessageChange(
-                                    event.target
-                                        .value,
-                                )
-                            }
-                            onKeyDown={(
-                                event,
-                            ) => {
-                                if (
-                                    event.key ===
-                                    "Enter" &&
-                                    !event.shiftKey
-                                ) {
-                                    event.preventDefault()
-
-                                    sendMessage()
-                                }
-                            }}
-                        />
-                    </div>
+                        }}
+                    />
 
                     <VoiceRecorder
-                        disabled={
-                            !connected
-                        }
-                        onSend={
-                            sendVoiceMessage
-                        }
+                        disabled={!connected}
+                        onSend={sendVoiceMessage}
                     />
 
                     <Button
                         size="icon"
+                        className="size-9 shrink-0"
                         disabled={
-                            !connected ||
-                            !message.trim()
+                            !connected || !message.trim()
                         }
                         title="Send message"
-                        onClick={
-                            sendMessage
-                        }
+                        aria-label="Send message"
+                        onClick={sendMessage}
                     >
-                        <Send />
+                        <Send className="size-4" />
                     </Button>
+                </div>
+
+                <div className="mt-2 hidden items-center justify-between px-1 text-[10px] text-muted-foreground sm:flex">
+                    <span>
+                        Enter to send
+                    </span>
+
+                    <span className="tabular-nums">
+                        {message.length}/2000
+                    </span>
                 </div>
             </div>
         </div>
