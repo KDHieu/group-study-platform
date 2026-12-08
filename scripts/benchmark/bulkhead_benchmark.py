@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import statistics
+import socket
 import threading
 import time
 
@@ -806,6 +807,22 @@ def main():
 
     helper.FAULT_DELAY_SECONDS = 4
 
+    # Allocate separate available proxy ports.
+    with socket.socket() as minio_socket, socket.socket() as livekit_socket:
+
+        minio_socket.bind(("127.0.0.1", 0))
+        livekit_socket.bind(("127.0.0.1", 0))
+
+        helper.MINIO_PROXY_PORT = minio_socket.getsockname()[1]
+        helper.LIVEKIT_PROXY_PORT = livekit_socket.getsockname()[1]
+
+    print(
+        "[PROXY PORTS]",
+        "MinIO:", helper.MINIO_PROXY_PORT,
+        "LiveKit:", helper.LIVEKIT_PROXY_PORT,
+        flush=True,
+    )
+
     manifests = {
 
         "baseline":
@@ -927,6 +944,11 @@ def main():
 
         "fault_delay_seconds": 4,
 
+        "proxy_ports": {
+            "minio": helper.MINIO_PROXY_PORT,
+            "livekit": helper.LIVEKIT_PROXY_PORT,
+        },
+
         "control_requests_per_endpoint":
             CONTROL_REQUESTS,
 
@@ -1045,7 +1067,7 @@ def main():
 
                 database = (
 
-                    f"gss_bh_{bm.RUN_ID}_"
+                    f"gss_bench_{bm.RUN_ID}_"
 
                     f"{version[:3]}_"
 
