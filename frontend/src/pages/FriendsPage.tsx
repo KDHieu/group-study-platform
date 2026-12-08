@@ -216,7 +216,41 @@ export default function FriendsPage() {
     }
 
     useEffect(() => {
-        void refreshData()
+        let cancelled = false
+
+        Promise.all([
+            getFriends(),
+            getIncomingRequests(),
+            getOutgoingRequests(),
+        ])
+            .then(([
+                       friendData,
+                       incomingData,
+                       outgoingData,
+                   ]) => {
+                if (cancelled) return
+
+                setFriends(friendData)
+                setIncoming(incomingData)
+                setOutgoing(outgoingData)
+                setDataLoaded(true)
+            })
+            .catch(() => {
+                if (cancelled) return
+
+                setError(
+                    "Unable to load friend information.",
+                )
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsLoading(false)
+                }
+            })
+
+        return () => {
+            cancelled = true
+        }
     }, [])
 
     async function handleSearch() {
