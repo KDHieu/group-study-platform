@@ -1,6 +1,8 @@
 import {
     CalendarDays,
     CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
     CircleHelp,
     Flame,
     History,
@@ -8,20 +10,18 @@ import {
     Trophy,
     XCircle,
 } from "lucide-react"
+
 import {
     useEffect,
     useState,
 } from "react"
 
-import {
-    challengeApi,
-} from "@/api/challengeApi"
-import {
-    getApiErrorMessage,
-} from "@/api/error"
-import {
-    Button,
-} from "@/components/ui/button"
+import { challengeApi } from "@/api/challengeApi"
+import { getApiErrorMessage } from "@/api/error"
+
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+
 import {
     Card,
     CardContent,
@@ -29,26 +29,22 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card"
+
 import type {
     ChallengeHistoryItem,
     ChallengeStreak,
     TodayChallenge,
 } from "@/types/challenge"
 
-function formatChallengeDate(
-    value: string,
-): string {
+function formatChallengeDate(value: string): string {
     return new Date(
         `${value}T00:00:00`,
-    ).toLocaleDateString(
-        [],
-        {
-            weekday: "short",
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-        },
-    )
+    ).toLocaleDateString([], {
+        weekday: "short",
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+    })
 }
 
 function optionClassName(
@@ -56,111 +52,77 @@ function optionClassName(
     challenge: TodayChallenge,
     selectedOption: string,
 ): string {
-    const base =
-        "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors"
+    const base = `
+        flex w-full min-w-0 items-center
+        gap-3 rounded-lg border p-3.5
+        text-left transition-colors duration-150
+        focus-visible:ring-2 focus-visible:ring-ring
+    `
 
     if (challenge.completed) {
-        if (
-            optionKey ===
-            challenge.correctOption
-        ) {
-            return `${base} border-green-500 bg-green-500/10`
+        if (optionKey === challenge.correctOption) {
+            return `${base} border-success/35 bg-success/8`
         }
 
         if (
-            optionKey ===
-            challenge.selectedOption &&
-            challenge.correct ===
-            false
+            optionKey === challenge.selectedOption
+            && challenge.correct === false
         ) {
-            return `${base} border-destructive bg-destructive/10`
+            return `${base} border-destructive/35 bg-destructive/8`
         }
 
-        return `${base} opacity-70`
+        return `${base} bg-background`
     }
 
-    if (
-        optionKey ===
-        selectedOption
-    ) {
-        return `${base} border-primary bg-primary/10`
+    if (optionKey === selectedOption) {
+        return `${base} border-primary/70 bg-primary/8`
     }
 
-    return `${base} hover:bg-muted/60`
+    return `${base} bg-background hover:border-primary/35 hover:bg-muted/50`
 }
 
 export default function ChallengesPage() {
-    const [
-        challenge,
-        setChallenge,
-    ] =
-        useState<TodayChallenge | null>(
-            null,
-        )
+    const [challenge, setChallenge] =
+        useState<TodayChallenge | null>(null)
 
-    const [
-        streak,
-        setStreak,
-    ] =
-        useState<ChallengeStreak | null>(
-            null,
-        )
+    const [streak, setStreak] =
+        useState<ChallengeStreak | null>(null)
 
-    const [
-        history,
-        setHistory,
-    ] =
-        useState<
-            ChallengeHistoryItem[]
-        >([])
+    const [history, setHistory] =
+        useState<ChallengeHistoryItem[]>([])
 
-    const [
-        selectedOption,
-        setSelectedOption,
-    ] =
+    const [selectedOption, setSelectedOption] =
         useState("")
 
-    const [
-        historyPage,
-        setHistoryPage,
-    ] =
+    const [historyPage, setHistoryPage] =
         useState(0)
 
-    const [
-        historyTotalPages,
-        setHistoryTotalPages,
-    ] =
+    const [historyTotalPages, setHistoryTotalPages] =
         useState(0)
 
-    const [
-        loading,
-        setLoading,
-    ] =
+    const [loading, setLoading] =
         useState(true)
 
-    const [
-        historyLoading,
-        setHistoryLoading,
-    ] =
+    const [historyLoading, setHistoryLoading] =
         useState(true)
 
-    const [
-        submitting,
-        setSubmitting,
-    ] =
+    const [submitting, setSubmitting] =
         useState(false)
 
-    const [
-        error,
-        setError,
-    ] =
-        useState<string | null>(
-            null,
-        )
+    const [error, setError] =
+        useState<string | null>(null)
+
+    const [historyError, setHistoryError] =
+        useState<string | null>(null)
+
+    const [retryKey, setRetryKey] =
+        useState(0)
+
+    const [historyRefreshKey, setHistoryRefreshKey] =
+        useState(0)
 
     useEffect(() => {
-        let cancelled =
-            false
+        let cancelled = false
 
         async function loadOverview() {
             try {
@@ -170,38 +132,24 @@ export default function ChallengesPage() {
                 const [
                     todayResponse,
                     streakResponse,
-                ] =
-                    await Promise.all([
-                        challengeApi
-                            .getToday(),
-
-                        challengeApi
-                            .getStreak(),
-                    ])
+                ] = await Promise.all([
+                    challengeApi.getToday(),
+                    challengeApi.getStreak(),
+                ])
 
                 if (cancelled) {
                     return
                 }
 
-                setChallenge(
-                    todayResponse,
-                )
-
-                setStreak(
-                    streakResponse,
-                )
+                setChallenge(todayResponse)
+                setStreak(streakResponse)
 
                 setSelectedOption(
-                    todayResponse
-                        .selectedOption ??
-                    "",
+                    todayResponse.selectedOption ?? "",
                 )
-            } catch (
-                requestError
-                ) {
-                if (
-                    !cancelled
-                ) {
+
+            } catch (requestError) {
+                if (!cancelled) {
                     setError(
                         getApiErrorMessage(
                             requestError,
@@ -209,13 +157,10 @@ export default function ChallengesPage() {
                         ),
                     )
                 }
+
             } finally {
-                if (
-                    !cancelled
-                ) {
-                    setLoading(
-                        false,
-                    )
+                if (!cancelled) {
+                    setLoading(false)
                 }
             }
         }
@@ -225,60 +170,45 @@ export default function ChallengesPage() {
         return () => {
             cancelled = true
         }
-    }, [])
+    }, [retryKey])
 
     useEffect(() => {
-        const currentPage =
-            historyPage
-
-        let cancelled =
-            false
+        let cancelled = false
 
         async function loadHistory() {
             try {
-                setHistoryLoading(
-                    true,
-                )
+                setHistoryLoading(true)
+                setHistoryError(null)
 
                 const response =
-                    await challengeApi
-                        .getHistory(
-                            currentPage,
-                            10,
-                        )
+                    await challengeApi.getHistory(
+                        historyPage,
+                        10,
+                    )
 
                 if (cancelled) {
                     return
                 }
 
-                setHistory(
-                    response.content,
-                )
+                setHistory(response.content)
 
                 setHistoryTotalPages(
-                    response.page
-                        .totalPages,
+                    response.page.totalPages,
                 )
-            } catch (
-                requestError
-                ) {
-                if (
-                    !cancelled
-                ) {
-                    setError(
+
+            } catch (requestError) {
+                if (!cancelled) {
+                    setHistoryError(
                         getApiErrorMessage(
                             requestError,
                             "Could not load challenge history.",
                         ),
                     )
                 }
+
             } finally {
-                if (
-                    !cancelled
-                ) {
-                    setHistoryLoading(
-                        false,
-                    )
+                if (!cancelled) {
+                    setHistoryLoading(false)
                 }
             }
         }
@@ -288,109 +218,111 @@ export default function ChallengesPage() {
         return () => {
             cancelled = true
         }
-    }, [
-        historyPage,
-    ])
+    }, [historyPage, historyRefreshKey])
 
     async function handleSubmit() {
         if (
-            !selectedOption ||
-            submitting
+            !selectedOption
+            || submitting
+            || challenge?.completed
         ) {
             return
         }
 
         try {
-            setSubmitting(
-                true,
-            )
-
+            setSubmitting(true)
             setError(null)
 
             const response =
-                await challengeApi
-                    .submitToday(
-                        selectedOption,
-                    )
+                await challengeApi.submitToday(
+                    selectedOption,
+                )
 
-            setChallenge(
-                response,
+            setChallenge(response)
+
+            setSelectedOption(
+                response.selectedOption ?? selectedOption,
             )
 
-            const [
-                streakResponse,
-                historyResponse,
-            ] =
-                await Promise.all([
-                    challengeApi
-                        .getStreak(),
+            setHistoryPage(0)
 
-                    challengeApi
-                        .getHistory(
-                            0,
-                            10,
-                        ),
-                ])
-
-            setStreak(
-                streakResponse,
+            setHistoryRefreshKey(
+                value => value + 1,
             )
 
-            setHistory(
-                historyResponse.content,
-            )
+            try {
+                const streakResponse =
+                    await challengeApi.getStreak()
 
-            setHistoryPage(
-                0,
-            )
+                setStreak(streakResponse)
 
-            setHistoryTotalPages(
-                historyResponse.page
-                    .totalPages,
-            )
-        } catch (
-            requestError
-            ) {
+            } catch {
+                setStreak(null)
+
+                setError(
+                    "Your answer was submitted, but streak information could not be refreshed.",
+                )
+            }
+
+        } catch (requestError) {
             setError(
                 getApiErrorMessage(
                     requestError,
                     "Could not submit your answer.",
                 ),
             )
+
         } finally {
-            setSubmitting(
-                false,
-            )
+            setSubmitting(false)
         }
     }
 
-    if (loading) {
-        return (
-            <div className="flex min-h-[420px] items-center justify-center">
-                <div className="flex items-center gap-2 text-muted-foreground">
-                    <Loader2 className="size-5 animate-spin" />
-
-                    Loading daily challenge...
-                </div>
-            </div>
-        )
-    }
+    const statistics = [
+        {
+            label: "Current streak",
+            value: streak?.currentStreak,
+            suffix: "days",
+            icon: Flame,
+            iconClass: "icon-tile-streak",
+            valueClass: "text-streak",
+        },
+        {
+            label: "Longest streak",
+            value: streak?.longestStreak,
+            suffix: "days",
+            icon: Trophy,
+            iconClass: "icon-tile-primary",
+            valueClass: "text-foreground",
+        },
+        {
+            label: "Challenges completed",
+            value: streak?.completedChallenges,
+            suffix: "",
+            icon: CheckCircle2,
+            iconClass: "icon-tile-success",
+            valueClass: "text-success",
+        },
+    ]
 
     return (
-        <div className="mx-auto max-w-6xl space-y-6">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div className="section-enter mx-auto max-w-6xl space-y-6">
+
+            {/* Page heading */}
+
+            <section className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-semibold tracking-tight">
-                        Daily Challenge
+                    <h1 className="page-heading">
+                        Daily challenge
                     </h1>
 
-                    <p className="mt-1 text-muted-foreground">
-                        Solve one challenge every day and keep your learning streak alive.
+                    <p className="page-description">
+                        Solve one challenge every day and
+                        build a consistent learning habit.
                     </p>
                 </div>
 
                 {challenge && (
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         <CalendarDays className="size-4" />
 
                         {formatChallengeDate(
@@ -398,127 +330,175 @@ export default function ChallengesPage() {
                         )}
                     </div>
                 )}
-            </div>
+            </section>
+
+            {/* Errors */}
 
             {error && (
-                <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-                    {error}
+                <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/25 bg-destructive/5 px-4 py-3"
+                >
+                    <p className="text-sm text-destructive">
+                        {error}
+                    </p>
+
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={loading || submitting}
+                        onClick={() =>
+                            setRetryKey(value => value + 1)
+                        }
+                    >
+                        Refresh
+                    </Button>
                 </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-3">
-                <Card>
-                    <CardContent className="flex items-center gap-4 p-5">
-                        <div className="flex size-11 items-center justify-center rounded-full bg-orange-500/10">
-                            <Flame className="size-5 text-orange-500" />
-                        </div>
+            {/* Statistics */}
 
-                        <div>
-                            <p className="text-sm text-muted-foreground">
-                                Current streak
-                            </p>
-
-                            <p className="text-2xl font-semibold">
-                                {streak?.currentStreak ??
-                                    0}
-                            </p>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardContent className="flex items-center gap-4 p-5">
-                        <div className="flex size-11 items-center justify-center rounded-full bg-yellow-500/10">
-                            <Trophy className="size-5 text-yellow-500" />
-                        </div>
-
-                        <div>
-                            <p className="text-sm text-muted-foreground">
-                                Longest streak
-                            </p>
-
-                            <p className="text-2xl font-semibold">
-                                {streak?.longestStreak ??
-                                    0}
-                            </p>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardContent className="flex items-center gap-4 p-5">
-                        <div className="flex size-11 items-center justify-center rounded-full bg-primary/10">
-                            <CheckCircle2 className="size-5 text-primary" />
-                        </div>
-
-                        <div>
-                            <p className="text-sm text-muted-foreground">
-                                Completed
-                            </p>
-
-                            <p className="text-2xl font-semibold">
-                                {streak?.completedChallenges ??
-                                    0}
-                            </p>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-
-            {challenge && (
-                <Card>
-                    <CardHeader>
-                        <div className="flex items-start justify-between gap-4">
-                            <div>
-                                <CardTitle className="flex items-center gap-2">
-                                    <CircleHelp className="size-5" />
-
-                                    Today&apos;s question
-                                </CardTitle>
-
-                                <CardDescription className="mt-2">
-                                    Choose the best answer. You can submit only once today.
-                                </CardDescription>
+            <section className="grid gap-3 sm:grid-cols-3">
+                {statistics.map(item => (
+                    <Card
+                        key={item.label}
+                        className="gap-0 py-0"
+                    >
+                        <CardContent className="flex items-center gap-4 p-4 sm:p-5">
+                            <div className={`icon-tile size-11 ${item.iconClass}`}>
+                                <item.icon className="size-5" />
                             </div>
 
-                            {challenge.completed && (
+                            <div className="min-w-0">
+                                <p className="text-xs text-muted-foreground">
+                                    {item.label}
+                                </p>
+
+                                {loading ? (
+                                    <Skeleton className="mt-2 h-7 w-16" />
+                                ) : (
+                                    <div className="mt-1 flex flex-wrap items-baseline gap-1">
+                                        <span
+                                            className={`text-2xl font-semibold tracking-tight tabular-nums ${item.valueClass}`}
+                                        >
+                                            {item.value ?? "—"}
+                                        </span>
+
+                                        {item.suffix && item.value !== undefined && (
+                                            <span className="text-xs text-muted-foreground">
+                                                {item.value === 1
+                                                    ? "day"
+                                                    : item.suffix}
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </CardContent>
+                    </Card>
+                ))}
+            </section>
+
+            {/* Daily question */}
+
+            {loading ? (
+                <Card>
+                    <CardHeader>
+                        <Skeleton className="h-5 w-40" />
+                        <Skeleton className="h-4 w-3/4" />
+                    </CardHeader>
+
+                    <CardContent className="space-y-3">
+                        <Skeleton className="mb-5 h-7 w-full" />
+
+                        {[0, 1, 2, 3].map(index => (
+                            <Skeleton
+                                key={index}
+                                className="h-14 rounded-lg"
+                            />
+                        ))}
+                    </CardContent>
+                </Card>
+            ) : challenge ? (
+                <Card className="gap-5">
+                    <CardHeader>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <div className="icon-tile icon-tile-primary">
+                                    <CircleHelp className="size-5" />
+                                </div>
+
+                                <div>
+                                    <CardTitle>
+                                        Today's question
+                                    </CardTitle>
+
+                                    <CardDescription className="mt-1">
+                                        One question, one submission per day.
+                                    </CardDescription>
+                                </div>
+                            </div>
+
+                            {challenge.completed ? (
                                 <div
-                                    className={`rounded-full px-3 py-1 text-xs font-medium ${
+                                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium ${
                                         challenge.correct
-                                            ? "bg-green-500/10 text-green-600"
+                                            ? "bg-success/10 text-success"
                                             : "bg-destructive/10 text-destructive"
                                     }`}
                                 >
+                                    {challenge.correct ? (
+                                        <CheckCircle2 className="size-3.5" />
+                                    ) : (
+                                        <XCircle className="size-3.5" />
+                                    )}
+
                                     {challenge.correct
                                         ? "Correct"
                                         : "Incorrect"}
                                 </div>
+                            ) : (
+                                <span className="rounded-md bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">
+                                    Not completed
+                                </span>
                             )}
                         </div>
                     </CardHeader>
 
                     <CardContent className="space-y-5">
-                        <p className="text-lg font-medium leading-relaxed">
+                        <p className="text-base font-semibold leading-relaxed sm:text-lg">
                             {challenge.question}
                         </p>
 
-                        <div className="grid gap-3">
-                            {challenge.options.map(
-                                (
-                                    option,
-                                ) => (
+                        <div
+                            role="group"
+                            aria-label="Answer options"
+                            className="grid gap-2.5"
+                        >
+                            {challenge.options.map(option => {
+                                const isSelected =
+                                    option.key === selectedOption
+
+                                const isCorrect =
+                                    challenge.completed
+                                    && option.key === challenge.correctOption
+
+                                const isWrong =
+                                    challenge.completed
+                                    && challenge.correct === false
+                                    && option.key === challenge.selectedOption
+
+                                return (
                                     <button
-                                        key={
-                                            option.key
-                                        }
+                                        key={option.key}
                                         type="button"
                                         disabled={
                                             challenge.completed
+                                            || submitting
                                         }
+                                        aria-pressed={isSelected}
                                         onClick={() =>
-                                            setSelectedOption(
-                                                option.key,
-                                            )
+                                            setSelectedOption(option.key)
                                         }
                                         className={optionClassName(
                                             option.key,
@@ -526,51 +506,52 @@ export default function ChallengesPage() {
                                             selectedOption,
                                         )}
                                     >
-                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-background text-sm font-semibold">
-                                            {
-                                                option.key
-                                            }
+                                        <span
+                                            className={`flex size-8 shrink-0 items-center justify-center rounded-md text-sm font-semibold ${
+                                                isCorrect
+                                                    ? "bg-success/15 text-success"
+                                                    : isWrong
+                                                        ? "bg-destructive/15 text-destructive"
+                                                        : isSelected
+                                                            ? "bg-primary text-primary-foreground"
+                                                            : "bg-muted text-muted-foreground"
+                                            }`}
+                                        >
+                                            {option.key}
                                         </span>
 
-                                        <span className="pt-1 text-sm">
-                                            {
-                                                option.text
-                                            }
+                                        <span className="min-w-0 flex-1 break-words text-sm leading-relaxed">
+                                            {option.text}
                                         </span>
 
-                                        {challenge.completed &&
-                                            option.key ===
-                                            challenge.correctOption && (
-                                                <CheckCircle2 className="ml-auto mt-1 size-5 shrink-0 text-green-600" />
-                                            )}
-
-                                        {challenge.completed &&
-                                            challenge.correct ===
-                                            false &&
-                                            option.key ===
-                                            challenge.selectedOption && (
-                                                <XCircle className="ml-auto mt-1 size-5 shrink-0 text-destructive" />
-                                            )}
+                                        {isCorrect ? (
+                                            <CheckCircle2 className="size-5 shrink-0 text-success" />
+                                        ) : isWrong ? (
+                                            <XCircle className="size-5 shrink-0 text-destructive" />
+                                        ) : isSelected && !challenge.completed ? (
+                                            <span className="size-3 shrink-0 rounded-full border-4 border-primary" />
+                                        ) : null}
                                     </button>
-                                ),
-                            )}
+                                )
+                            })}
                         </div>
 
                         {!challenge.completed ? (
-                            <div className="flex justify-end">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                                <p className="text-xs text-muted-foreground">
+                                    Your answer cannot be changed after submission.
+                                </p>
+
                                 <Button
+                                    size="lg"
                                     disabled={
-                                        !selectedOption ||
-                                        submitting
+                                        !selectedOption || submitting
                                     }
-                                    onClick={() =>
-                                        void handleSubmit()
-                                    }
+                                    onClick={() => void handleSubmit()}
                                 >
                                     {submitting ? (
                                         <>
-                                            <Loader2 className="animate-spin" />
-
+                                            <Loader2 className="animate-spin motion-reduce:animate-none" />
                                             Submitting...
                                         </>
                                     ) : (
@@ -580,30 +561,37 @@ export default function ChallengesPage() {
                             </div>
                         ) : (
                             <div
-                                className={`rounded-xl border p-4 ${
+                                role="status"
+                                className={`section-enter rounded-xl border p-4 ${
                                     challenge.correct
-                                        ? "border-green-500/30 bg-green-500/5"
-                                        : "border-destructive/30 bg-destructive/5"
+                                        ? "border-success/25 bg-success/5"
+                                        : "border-destructive/25 bg-destructive/5"
                                 }`}
                             >
                                 <div className="flex items-start gap-3">
                                     {challenge.correct ? (
-                                        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-green-600" />
+                                        <div className="icon-tile icon-tile-success">
+                                            <CheckCircle2 className="size-5" />
+                                        </div>
                                     ) : (
-                                        <XCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
+                                        <div className="icon-tile bg-destructive/10 text-destructive">
+                                            <XCircle className="size-5" />
+                                        </div>
                                     )}
 
-                                    <div className="space-y-1">
-                                        <p className="font-medium">
+                                    <div className="min-w-0 space-y-1.5">
+                                        <h3 className="text-sm font-semibold">
                                             {challenge.correct
                                                 ? "Correct answer!"
                                                 : `Correct answer: ${challenge.correctOption}`}
+                                        </h3>
+
+                                        <p className="text-sm leading-relaxed text-muted-foreground">
+                                            {challenge.explanation}
                                         </p>
 
-                                        <p className="text-sm text-muted-foreground">
-                                            {
-                                                challenge.explanation
-                                            }
+                                        <p className="pt-1 text-xs text-muted-foreground">
+                                            Today's challenge is complete.
                                         </p>
                                     </div>
                                 </div>
@@ -611,148 +599,185 @@ export default function ChallengesPage() {
                         )}
                     </CardContent>
                 </Card>
+            ) : (
+                <Card>
+                    <CardContent className="flex flex-col items-center gap-3 py-10">
+                        <CircleHelp className="size-7 text-muted-foreground" />
+
+                        <p className="text-sm text-muted-foreground">
+                            Today's challenge is unavailable.
+                        </p>
+
+                        <Button
+                            variant="outline"
+                            onClick={() =>
+                                setRetryKey(value => value + 1)
+                            }
+                        >
+                            Try again
+                        </Button>
+                    </CardContent>
+                </Card>
             )}
+
+            {/* Challenge history */}
 
             <Card>
                 <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <History className="size-5" />
+                    <div className="flex items-center gap-3">
+                        <div className="icon-tile icon-tile-info">
+                            <History className="size-5" />
+                        </div>
 
-                        Challenge history
-                    </CardTitle>
+                        <div>
+                            <CardTitle>
+                                Challenge history
+                            </CardTitle>
 
-                    <CardDescription>
-                        Review the challenges you have completed.
-                    </CardDescription>
+                            <CardDescription className="mt-1">
+                                Review your previous answers.
+                            </CardDescription>
+                        </div>
+                    </div>
                 </CardHeader>
 
                 <CardContent>
                     {historyLoading ? (
-                        <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
-                            <Loader2 className="mr-2 size-4 animate-spin" />
-
-                            Loading history...
+                        <div className="space-y-2.5">
+                            {[0, 1, 2].map(index => (
+                                <Skeleton
+                                    key={index}
+                                    className="h-16 rounded-lg"
+                                />
+                            ))}
                         </div>
-                    ) : history.length ===
-                    0 ? (
-                        <div className="py-10 text-center text-sm text-muted-foreground">
-                            Complete your first daily challenge to start building history.
+                    ) : historyError ? (
+                        <div className="space-y-3 py-5 text-center">
+                            <p className="text-sm text-destructive">
+                                {historyError}
+                            </p>
+
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                    setHistoryRefreshKey(
+                                        value => value + 1,
+                                    )
+                                }
+                            >
+                                Try again
+                            </Button>
+                        </div>
+                    ) : history.length === 0 ? (
+                        <div className="flex flex-col items-center gap-3 py-9 text-center">
+                            <div className="icon-tile icon-tile-info size-12">
+                                <History className="size-5" />
+                            </div>
+
+                            <p className="max-w-sm text-sm text-muted-foreground">
+                                Complete your first daily challenge
+                                to start building history.
+                            </p>
                         </div>
                     ) : (
-                        <div className="space-y-3">
-                            {history.map(
-                                (
-                                    item,
-                                ) => (
+                        <div className="space-y-2">
+                            {history.map(item => (
+                                <div
+                                    key={item.challengeId}
+                                    className="
+                                        flex flex-wrap items-center
+                                        gap-3 rounded-lg border
+                                        bg-background p-3
+                                        transition-colors
+                                        hover:bg-muted/30
+                                        sm:flex-nowrap sm:p-4
+                                    "
+                                >
                                     <div
-                                        key={
-                                            item.challengeId
-                                        }
-                                        className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between"
+                                        className={`icon-tile size-9 ${
+                                            item.correct
+                                                ? "icon-tile-success"
+                                                : "bg-destructive/10 text-destructive"
+                                        }`}
                                     >
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                {item.correct ? (
-                                                    <CheckCircle2 className="size-4 shrink-0 text-green-600" />
-                                                ) : (
-                                                    <XCircle className="size-4 shrink-0 text-destructive" />
-                                                )}
+                                        {item.correct ? (
+                                            <CheckCircle2 className="size-4" />
+                                        ) : (
+                                            <XCircle className="size-4" />
+                                        )}
+                                    </div>
 
-                                                <p className="text-sm font-medium">
-                                                    {formatChallengeDate(
-                                                        item.challengeDate,
-                                                    )}
-                                                </p>
-                                            </div>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-xs font-medium text-muted-foreground">
+                                            {formatChallengeDate(
+                                                item.challengeDate,
+                                            )}
+                                        </p>
 
-                                            <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
-                                                {
-                                                    item.question
-                                                }
-                                            </p>
-                                        </div>
+                                        <p className="mt-1 line-clamp-2 text-sm font-medium">
+                                            {item.question}
+                                        </p>
+                                    </div>
 
-                                        <div className="shrink-0 text-sm">
-                                            <p>
-                                                Your answer:{" "}
-                                                <span className="font-medium">
-                                                    {
-                                                        item.selectedOption
-                                                    }
+                                    <div className="shrink-0 text-xs">
+                                        <p className="text-muted-foreground">
+                                            Your answer:{" "}
+
+                                            <span className="font-semibold text-foreground">
+                                                {item.selectedOption}
+                                            </span>
+                                        </p>
+
+                                        {!item.correct && (
+                                            <p className="mt-1 text-muted-foreground">
+                                                Correct:{" "}
+
+                                                <span className="font-semibold text-success">
+                                                    {item.correctOption}
                                                 </span>
                                             </p>
-
-                                            {!item.correct && (
-                                                <p className="text-muted-foreground">
-                                                    Correct:{" "}
-                                                    <span className="font-medium text-foreground">
-                                                        {
-                                                            item.correctOption
-                                                        }
-                                                    </span>
-                                                </p>
-                                            )}
-                                        </div>
+                                        )}
                                     </div>
-                                ),
-                            )}
+                                </div>
+                            ))}
 
-                            {historyTotalPages >
-                                1 && (
-                                    <div className="flex items-center justify-between pt-3">
-                                        <Button
-                                            variant="outline"
-                                            disabled={
-                                                historyPage ===
-                                                0
-                                            }
-                                            onClick={() =>
-                                                setHistoryPage(
-                                                    (
-                                                        current,
-                                                    ) =>
-                                                        Math.max(
-                                                            0,
-                                                            current -
-                                                            1,
-                                                        ),
-                                                )
-                                            }
-                                        >
-                                            Previous
-                                        </Button>
+                            {historyTotalPages > 1 && (
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={historyPage === 0}
+                                        onClick={() =>
+                                            setHistoryPage(
+                                                current => Math.max(0, current - 1),
+                                            )
+                                        }
+                                    >
+                                        <ChevronLeft />
+                                        Previous
+                                    </Button>
 
-                                        <span className="text-sm text-muted-foreground">
-                                        Page{" "}
-                                            {historyPage +
-                                                1}{" "}
-                                            of{" "}
-                                            {
-                                                historyTotalPages
-                                            }
+                                    <span className="text-xs tabular-nums text-muted-foreground">
+                                        Page {historyPage + 1} of {historyTotalPages}
                                     </span>
 
-                                        <Button
-                                            variant="outline"
-                                            disabled={
-                                                historyPage +
-                                                1 >=
-                                                historyTotalPages
-                                            }
-                                            onClick={() =>
-                                                setHistoryPage(
-                                                    (
-                                                        current,
-                                                    ) =>
-                                                        current +
-                                                        1,
-                                                )
-                                            }
-                                        >
-                                            Next
-                                        </Button>
-                                    </div>
-                                )}
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={
+                                            historyPage + 1
+                                            >= historyTotalPages
+                                        }
+                                        onClick={() =>
+                                            setHistoryPage(current => current + 1)
+                                        }
+                                    >
+                                        Next
+                                        <ChevronRight />
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </CardContent>
