@@ -32,7 +32,6 @@
         <connection/>
         <developerConnection/>
         <tag/>
-        <url/>
     </scm>
 
     <properties>
@@ -57,11 +56,10 @@
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
 
-        <!-- GSS-31: Circuit Breaker -->
+        <!-- GSS-28: Health Endpoint Monitoring -->
         <dependency>
-            <groupId>io.github.resilience4j</groupId>
-            <artifactId>resilience4j-circuitbreaker</artifactId>
-            <version>${resilience4j.version}</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
         <dependency>
@@ -150,7 +148,6 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
-
                 <configuration>
                     <jvmArguments>
                         -Duser.timezone=Asia/Ho_Chi_Minh
@@ -171,5 +168,4 @@
 
         </plugins>
     </build>
-
 </project>
