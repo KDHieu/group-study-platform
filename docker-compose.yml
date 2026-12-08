@@ -48,6 +48,31 @@ services:
       timeout: 3s
       retries: 10
 
+  # GSS-30: Dedicated Redis for Rate Limiting
+  redis-rate-limit:
+    image: redis:7-alpine
+    container_name: group-study-redis-rate-limit
+
+    command:
+      - redis-server
+      - --maxmemory
+      - 32mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   minio:
     image: cgr.dev/chainguard/minio:latest
     container_name: group-study-minio
