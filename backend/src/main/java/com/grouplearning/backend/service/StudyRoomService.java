@@ -1,45 +1,62 @@
 package com.grouplearning.backend.service;
 
 import com.grouplearning.backend.config.LiveKitProperties;
+
 import com.grouplearning.backend.dto.request.CreateCallRoomRequest;
+
 import com.grouplearning.backend.dto.response.CallRoomParticipantResponse;
 import com.grouplearning.backend.dto.response.CallRoomResponse;
 import com.grouplearning.backend.dto.response.ChatMessageResponse;
 import com.grouplearning.backend.dto.response.ChatSenderResponse;
 import com.grouplearning.backend.dto.response.TypingEventResponse;
 import com.grouplearning.backend.dto.response.VideoTokenResponse;
+
 import com.grouplearning.backend.entity.CallRoom;
 import com.grouplearning.backend.entity.ChatMessage;
 import com.grouplearning.backend.entity.ChatMessageType;
 import com.grouplearning.backend.entity.StudyGroup;
 import com.grouplearning.backend.entity.User;
+
 import com.grouplearning.backend.exception.ForbiddenException;
 import com.grouplearning.backend.exception.NotFoundException;
+
 import com.grouplearning.backend.repository.CallRoomRepository;
 import com.grouplearning.backend.repository.ChatMessageRepository;
 import com.grouplearning.backend.repository.GroupMemberRepository;
 import com.grouplearning.backend.repository.StudyGroupRepository;
 import com.grouplearning.backend.repository.UserRepository;
+
+import com.grouplearning.backend.resilience.DependencyCircuitBreakers;
+
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+
 import io.livekit.server.AccessToken;
 import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
 import io.livekit.server.RoomServiceClient;
+
 import livekit.LivekitModels;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import org.springframework.web.multipart.MultipartFile;
+
 import retrofit2.Response;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class StudyRoomService {
@@ -69,6 +86,8 @@ public class StudyRoomService {
 
     private final CallRoomRepository callRoomRepository;
 
+    private final DependencyCircuitBreakers circuitBreakers;
+
     @Autowired
     public StudyRoomService(
             ChatMessageRepository chatMessageRepository,
@@ -77,8 +96,10 @@ public class StudyRoomService {
             UserRepository userRepository,
             ObjectStorageService objectStorageService,
             LiveKitProperties liveKitProperties,
-            CallRoomRepository callRoomRepository
+            CallRoomRepository callRoomRepository,
+            DependencyCircuitBreakers circuitBreakers
     ) {
+
         this.chatMessageRepository =
                 chatMessageRepository;
 
@@ -99,11 +120,39 @@ public class StudyRoomService {
 
         this.callRoomRepository =
                 callRoomRepository;
+
+        this.circuitBreakers =
+                circuitBreakers;
     }
 
     /*
-     * Compatibility constructor for unit tests
-     * created before CallRoomRepository existed.
+     * Compatibility constructor for existing tests.
+     */
+    public StudyRoomService(
+            ChatMessageRepository chatMessageRepository,
+            StudyGroupRepository studyGroupRepository,
+            GroupMemberRepository groupMemberRepository,
+            UserRepository userRepository,
+            ObjectStorageService objectStorageService,
+            LiveKitProperties liveKitProperties,
+            CallRoomRepository callRoomRepository
+    ) {
+
+        this(
+                chatMessageRepository,
+                studyGroupRepository,
+                groupMemberRepository,
+                userRepository,
+                objectStorageService,
+                liveKitProperties,
+                callRoomRepository,
+                new DependencyCircuitBreakers(false)
+        );
+    }
+
+    /*
+     * Compatibility constructor for tests created
+     * before CallRoomRepository existed.
      */
     public StudyRoomService(
             ChatMessageRepository chatMessageRepository,
@@ -113,6 +162,7 @@ public class StudyRoomService {
             ObjectStorageService objectStorageService,
             LiveKitProperties liveKitProperties
     ) {
+
         this(
                 chatMessageRepository,
                 studyGroupRepository,
@@ -134,6 +184,7 @@ public class StudyRoomService {
             UUID userId,
             Pageable pageable
     ) {
+
         ensureGroupExists(groupId);
 
         ensureMember(
@@ -156,6 +207,7 @@ public class StudyRoomService {
             UUID userId,
             String content
     ) {
+
         StudyGroup group =
                 findGroup(groupId);
 
@@ -174,12 +226,14 @@ public class StudyRoomService {
                         : content.trim();
 
         if (normalizedContent.isBlank()) {
+
             throw new IllegalArgumentException(
                     "Message content must not be blank"
             );
         }
 
         if (normalizedContent.length() > 2000) {
+
             throw new IllegalArgumentException(
                     "Message content must not exceed 2000 characters"
             );
@@ -208,6 +262,7 @@ public class StudyRoomService {
             UUID userId,
             boolean typing
     ) {
+
         ensureGroupExists(groupId);
 
         ensureMember(
@@ -239,6 +294,7 @@ public class StudyRoomService {
             MultipartFile audio,
             Integer durationMs
     ) {
+
         StudyGroup group =
                 findGroup(groupId);
 
@@ -260,6 +316,7 @@ public class StudyRoomService {
         }
 
         if (durationMs > 5 * 60 * 1000) {
+
             throw new IllegalArgumentException(
                     "Voice message must not exceed 5 minutes"
             );
@@ -300,6 +357,7 @@ public class StudyRoomService {
             UUID userId,
             UUID messageId
     ) {
+
         ensureGroupExists(groupId);
 
         ensureMember(
@@ -363,6 +421,7 @@ public class StudyRoomService {
             UUID userId,
             CreateCallRoomRequest request
     ) {
+
         StudyGroup group =
                 findGroup(groupId);
 
@@ -381,12 +440,14 @@ public class StudyRoomService {
                         : request.name().trim();
 
         if (normalizedName.isBlank()) {
+
             throw new IllegalArgumentException(
                     "Call room name must not be blank"
             );
         }
 
         if (normalizedName.length() > 100) {
+
             throw new IllegalArgumentException(
                     "Call room name must not exceed 100 characters"
             );
@@ -414,6 +475,7 @@ public class StudyRoomService {
             UUID groupId,
             UUID userId
     ) {
+
         ensureGroupExists(groupId);
 
         ensureMember(
@@ -423,20 +485,25 @@ public class StudyRoomService {
         );
 
         return requireCallRoomRepository()
+
                 .findByGroup_IdOrderByCreatedAtAsc(
                         groupId
                 )
+
                 .stream()
+
                 .map(
                         callRoom ->
                                 toCallRoomResponse(
                                         callRoom,
+
                                         getCallRoomParticipants(
                                                 groupId,
                                                 callRoom.getId()
                                         )
                                 )
                 )
+
                 .toList();
     }
 
@@ -446,6 +513,7 @@ public class StudyRoomService {
             UUID callRoomId,
             UUID userId
     ) {
+
         ensureGroupExists(groupId);
 
         ensureMember(
@@ -482,13 +550,15 @@ public class StudyRoomService {
     }
 
     // =========================================================
-    // LiveKit participant presence
+    // GSS-31: LiveKit participant presence
     // =========================================================
 
-    private List<CallRoomParticipantResponse> getCallRoomParticipants(
+    private List<CallRoomParticipantResponse>
+    getCallRoomParticipants(
             UUID groupId,
             UUID callRoomId
     ) {
+
         String roomName =
                 buildCallRoomName(
                         groupId,
@@ -496,76 +566,135 @@ public class StudyRoomService {
                 );
 
         try {
-            RoomServiceClient roomServiceClient =
-                    RoomServiceClient.create(
-                            liveKitProperties.getInternalUrl(),
-                            liveKitProperties.getApiKey(),
-                            liveKitProperties.getApiSecret()
-                    );
 
-            Response<List<LivekitModels.ParticipantInfo>> response =
-                    roomServiceClient
-                            .listParticipants(
+            /*
+             * Only the external dependency call is
+             * protected by the LiveKit circuit breaker.
+             *
+             * Group authorization, database queries
+             * and response mapping remain outside.
+             */
+            List<LivekitModels.ParticipantInfo>
+                    participants =
+                    circuitBreakers.liveKit(
+                            () -> fetchLiveKitParticipants(
                                     roomName
                             )
-                            .execute();
-
-            if (!response.isSuccessful()) {
-
-                /*
-                 * A persisted CallRoom may legitimately have no
-                 * active LiveKit room yet because LiveKit creates
-                 * the actual room when somebody joins.
-                 *
-                 * In that case the UI should simply show
-                 * zero participants instead of failing the
-                 * entire Study Room page.
-                 */
-                if (response.code() != 404) {
-                    log.warn(
-                            "Could not retrieve participants for LiveKit room {}. HTTP status: {}",
-                            roomName,
-                            response.code()
                     );
-                }
-
-                return List.of();
-            }
-
-            List<LivekitModels.ParticipantInfo> participants =
-                    response.body();
-
-            if (participants == null) {
-                return List.of();
-            }
 
             return participants
+
                     .stream()
+
                     .map(
                             this::toCallRoomParticipantResponse
                     )
+
                     .toList();
 
-        } catch (IOException | RuntimeException exception) {
+        } catch (CallNotPermittedException exception) {
 
             /*
-             * Presence is supplementary information.
-             * A temporary LiveKit failure must not prevent users
-             * from loading their persistent Call Rooms.
+             * OPEN circuit: do not contact LiveKit.
+             *
+             * Keep persisted call rooms available.
+             */
+            return List.of();
+
+        } catch (Exception exception) {
+
+            /*
+             * Preserve the original presence fallback.
              */
             log.warn(
-                    "Could not retrieve participants for LiveKit room {}",
+                    "Could not retrieve participants for LiveKit room {}: {}",
                     roomName,
-                    exception
+                    exception.getClass().getSimpleName()
             );
 
             return List.of();
         }
     }
 
-    private CallRoomParticipantResponse toCallRoomParticipantResponse(
+    /**
+     * Actual outbound LiveKit operation.
+     *
+     * HTTP 404 is a valid empty-room condition.
+     * Other unsuccessful responses are recorded
+     * as dependency failures.
+     */
+    private List<LivekitModels.ParticipantInfo>
+    fetchLiveKitParticipants(
+            String roomName
+    ) throws IOException {
+
+        RoomServiceClient roomServiceClient =
+                RoomServiceClient.create(
+                        liveKitProperties.getInternalUrl(),
+
+                        liveKitProperties.getApiKey(),
+
+                        liveKitProperties.getApiSecret()
+                );
+
+        var call =
+                roomServiceClient.listParticipants(
+                        roomName
+                );
+
+        /*
+         * GSS-31: Bound the Retrofit/OkHttp call.
+         *
+         * No additional asynchronous executor
+         * or application-level retry is introduced.
+         */
+        call.timeout().timeout(
+                DependencyCircuitBreakers
+                        .CALL_TIMEOUT_SECONDS,
+
+                TimeUnit.SECONDS
+        );
+
+        Response<List<LivekitModels.ParticipantInfo>>
+                response =
+                call.execute();
+
+        if (!response.isSuccessful()) {
+
+            if (response.errorBody() != null) {
+
+                response.errorBody().close();
+            }
+
+            /*
+             * A room may legitimately not exist in
+             * LiveKit until someone joins it.
+             */
+            if (response.code() == 404) {
+
+                return List.of();
+            }
+
+            throw new IOException(
+                    "LiveKit returned HTTP "
+                            + response.code()
+            );
+        }
+
+        List<LivekitModels.ParticipantInfo>
+                participants =
+                response.body();
+
+        return participants == null
+                ? List.of()
+                : participants;
+    }
+
+    private CallRoomParticipantResponse
+    toCallRoomParticipantResponse(
             LivekitModels.ParticipantInfo participant
     ) {
+
         String identity =
                 participant.getIdentity();
 
@@ -589,6 +718,7 @@ public class StudyRoomService {
             UUID groupId,
             UUID callRoomId
     ) {
+
         return ROOM_PREFIX
                 + groupId
                 + "-call-"
@@ -603,6 +733,7 @@ public class StudyRoomService {
             String roomName,
             User user
     ) {
+
         String participantIdentity =
                 user.getId().toString();
 
@@ -636,6 +767,7 @@ public class StudyRoomService {
 
         accessToken.addGrants(
                 new RoomJoin(true),
+
                 new RoomName(roomName)
         );
 
@@ -657,6 +789,7 @@ public class StudyRoomService {
     private StudyGroup findGroup(
             UUID groupId
     ) {
+
         return studyGroupRepository
                 .findById(groupId)
                 .orElseThrow(
@@ -669,6 +802,7 @@ public class StudyRoomService {
     private User findUser(
             UUID userId
     ) {
+
         return userRepository
                 .findById(userId)
                 .orElseThrow(
@@ -681,6 +815,7 @@ public class StudyRoomService {
     private void ensureGroupExists(
             UUID groupId
     ) {
+
         if (!studyGroupRepository
                 .existsById(groupId)) {
 
@@ -695,6 +830,7 @@ public class StudyRoomService {
             UUID userId,
             String forbiddenMessage
     ) {
+
         boolean member =
                 groupMemberRepository
                         .existsByGroup_IdAndUser_Id(
@@ -703,6 +839,7 @@ public class StudyRoomService {
                         );
 
         if (!member) {
+
             throw new ForbiddenException(
                     forbiddenMessage
             );
@@ -710,7 +847,9 @@ public class StudyRoomService {
     }
 
     private CallRoomRepository requireCallRoomRepository() {
+
         if (callRoomRepository == null) {
+
             throw new IllegalStateException(
                     "CallRoomRepository is required for call room operations"
             );
@@ -726,6 +865,7 @@ public class StudyRoomService {
     private ChatMessageResponse toResponse(
             ChatMessage message
     ) {
+
         User sender =
                 message.getSender();
 
@@ -747,12 +887,19 @@ public class StudyRoomService {
 
         return new ChatMessageResponse(
                 message.getId(),
+
                 message.getGroup().getId(),
+
                 toSenderResponse(sender),
+
                 message.getType(),
+
                 message.getContent(),
+
                 mediaUrl,
+
                 message.getDurationMs(),
+
                 message.getCreatedAt()
         );
     }
@@ -760,6 +907,7 @@ public class StudyRoomService {
     private ChatSenderResponse toSenderResponse(
             User user
     ) {
+
         String avatarUrl = null;
 
         if (user.getAvatarUrl() != null
@@ -773,23 +921,35 @@ public class StudyRoomService {
 
         return new ChatSenderResponse(
                 user.getId(),
+
                 user.getUsername(),
+
                 user.getDisplayName(),
+
                 avatarUrl
         );
     }
 
     private CallRoomResponse toCallRoomResponse(
             CallRoom callRoom,
-            List<CallRoomParticipantResponse> participants
+
+            List<CallRoomParticipantResponse>
+                    participants
     ) {
+
         return new CallRoomResponse(
                 callRoom.getId(),
+
                 callRoom.getGroup().getId(),
+
                 callRoom.getName(),
+
                 callRoom.getCreatedBy().getId(),
+
                 callRoom.getCreatedBy().getUsername(),
+
                 callRoom.getCreatedAt(),
+
                 participants
         );
     }
@@ -807,6 +967,7 @@ public class StudyRoomService {
     private void registerStorageCleanupOnRollback(
             String objectKey
     ) {
+
         if (!TransactionSynchronizationManager
                 .isSynchronizationActive()) {
 
@@ -814,13 +975,16 @@ public class StudyRoomService {
         }
 
         TransactionSynchronizationManager
+
                 .registerSynchronization(
+
                         new TransactionSynchronization() {
 
                             @Override
                             public void afterCompletion(
                                     int status
                             ) {
+
                                 if (status
                                         != STATUS_ROLLED_BACK) {
 
@@ -828,15 +992,19 @@ public class StudyRoomService {
                                 }
 
                                 try {
+
                                     objectStorageService
                                             .deleteObject(
                                                     objectKey
                                             );
 
                                 } catch (Exception exception) {
+
                                     log.error(
                                             "Failed to remove orphaned audio object {} after transaction rollback",
+
                                             objectKey,
+
                                             exception
                                     );
                                 }
