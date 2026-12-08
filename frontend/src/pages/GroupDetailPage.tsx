@@ -1,5 +1,7 @@
 import axios from "axios"
+
 import {
+    ArrowLeft,
     Check,
     Clock3,
     DoorOpen,
@@ -11,16 +13,20 @@ import {
     Users,
     X,
 } from "lucide-react"
+
 import {
     useEffect,
     useState,
 } from "react"
+
 import {
+    Link,
     useNavigate,
     useParams,
 } from "react-router-dom"
 
 import { getApiErrorMessage } from "@/api/error"
+
 import {
     approveJoinRequest,
     deleteGroup,
@@ -32,8 +38,19 @@ import {
     leaveGroup,
     rejectJoinRequest,
 } from "@/api/groups"
+
 import { useAuth } from "@/auth/useAuth"
+
+import GroupIdentity from "@/components/groups/GroupIdentity"
+
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+
+import {
+    Avatar,
+    AvatarFallback,
+} from "@/components/ui/avatar"
+
 import {
     Card,
     CardContent,
@@ -41,84 +58,63 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card"
+
 import type {
     GroupMember,
     StudyGroup,
 } from "@/types/group"
+
 import type {
     GroupJoinRequest,
 } from "@/types/groupJoinRequest"
 
 export default function GroupDetailPage() {
-    const { groupId } =
-        useParams()
-
-    const navigate =
-        useNavigate()
-
-    const { user } =
-        useAuth()
+    const { groupId } = useParams()
+    const navigate = useNavigate()
+    const { user } = useAuth()
 
     const [group, setGroup] =
-        useState<StudyGroup | null>(
-            null,
-        )
+        useState<StudyGroup | null>(null)
 
     const [members, setMembers] =
         useState<GroupMember[]>([])
 
-    const [
-        myJoinRequest,
-        setMyJoinRequest,
-    ] =
-        useState<GroupJoinRequest | null>(
-            null,
-        )
+    const [myJoinRequest, setMyJoinRequest] =
+        useState<GroupJoinRequest | null>(null)
 
-    const [
-        pendingRequests,
-        setPendingRequests,
-    ] =
+    const [pendingRequests, setPendingRequests] =
         useState<GroupJoinRequest[]>([])
 
     const [loading, setLoading] =
         useState(Boolean(groupId))
 
-    const [
-        actionLoading,
-        setActionLoading,
-    ] = useState(false)
+    const [actionLoading, setActionLoading] =
+        useState(false)
 
-    const [
-        requestActionId,
-        setRequestActionId,
-    ] =
-        useState<string | null>(
-            null,
-        )
+    const [requestActionId, setRequestActionId] =
+        useState<string | null>(null)
 
     const [error, setError] =
-        useState<string | null>(
-            null,
-        )
+        useState<string | null>(null)
 
-    const [
-        refreshKey,
-        setRefreshKey,
-    ] = useState(0)
+    const [loadFailed, setLoadFailed] =
+        useState(false)
+
+    const [refreshKey, setRefreshKey] =
+        useState(0)
 
     useEffect(() => {
-        if (!groupId) {
-            return
-        }
+        if (!groupId) return
 
-        const currentGroupId =
-            groupId
+        const currentGroupId = groupId
+
+        let cancelled = false
 
         async function loadGroup() {
             try {
                 setLoading(true)
                 setError(null)
+                setLoadFailed(false)
 
                 setGroup(null)
                 setMembers([])
@@ -126,16 +122,13 @@ export default function GroupDetailPage() {
                 setPendingRequests([])
 
                 const groupResponse =
-                    await getGroupById(
-                        currentGroupId,
-                    )
+                    await getGroupById(currentGroupId)
 
-                setGroup(
-                    groupResponse,
-                )
+                if (cancelled) return
 
-                let hasPrivateContentAccess =
-                    true
+                setGroup(groupResponse)
+
+                let hasPrivateContentAccess = true
 
                 try {
                     const membersResponse =
@@ -143,91 +136,88 @@ export default function GroupDetailPage() {
                             currentGroupId,
                         )
 
-                    setMembers(
-                        membersResponse,
-                    )
+                    if (cancelled) return
+
+                    setMembers(membersResponse)
+
                 } catch (error) {
                     const isPrivateAccessDenied =
-                        groupResponse.visibility ===
-                        "PRIVATE" &&
-                        axios.isAxiosError(
-                            error,
-                        ) &&
-                        error.response
-                            ?.status === 403
+                        groupResponse.visibility === "PRIVATE"
+                        && axios.isAxiosError(error)
+                        && error.response?.status === 403
 
-                    if (
-                        isPrivateAccessDenied
-                    ) {
-                        hasPrivateContentAccess =
-                            false
+                    if (isPrivateAccessDenied) {
+                        hasPrivateContentAccess = false
 
-                        setMembers([])
+                        if (!cancelled) {
+                            setMembers([])
+                        }
                     } else {
                         throw error
                     }
                 }
 
-                const currentUserIsOwner =
-                    groupResponse.ownerId ===
-                    user?.id
+                if (cancelled) return
 
                 if (
-                    groupResponse.visibility ===
-                    "PRIVATE" &&
-                    !hasPrivateContentAccess
+                    groupResponse.visibility === "PRIVATE"
+                    && !hasPrivateContentAccess
                 ) {
                     const joinRequest =
                         await getMyJoinRequest(
                             currentGroupId,
                         )
 
-                    setMyJoinRequest(
-                        joinRequest,
-                    )
+                    if (!cancelled) {
+                        setMyJoinRequest(joinRequest)
+                    }
                 }
 
                 if (
-                    groupResponse.visibility ===
-                    "PRIVATE" &&
-                    currentUserIsOwner
+                    groupResponse.visibility === "PRIVATE"
+                    && groupResponse.ownerId === user?.id
+                    && !cancelled
                 ) {
                     const requests =
                         await getPendingJoinRequests(
                             currentGroupId,
                         )
 
-                    setPendingRequests(
-                        requests,
-                    )
+                    if (!cancelled) {
+                        setPendingRequests(requests)
+                    }
                 }
+
             } catch (error) {
+                if (cancelled) return
+
+                setLoadFailed(true)
+
                 if (
-                    axios.isAxiosError(
-                        error,
-                    ) &&
-                    error.response
-                        ?.status === 404
+                    axios.isAxiosError(error)
+                    && error.response?.status === 404
                 ) {
+                    setError("Study group not found.")
+                } else {
                     setError(
-                        "Study group not found.",
+                        getApiErrorMessage(
+                            error,
+                            "Could not load this study group.",
+                        ),
                     )
-
-                    return
                 }
-
-                setError(
-                    getApiErrorMessage(
-                        error,
-                        "Could not load this study group.",
-                    ),
-                )
             } finally {
-                setLoading(false)
+                if (!cancelled) {
+                    setLoading(false)
+                }
             }
         }
 
         void loadGroup()
+
+        return () => {
+            cancelled = true
+        }
     }, [
         groupId,
         refreshKey,
@@ -235,39 +225,36 @@ export default function GroupDetailPage() {
     ])
 
     const isOwner =
-        group?.ownerId ===
-        user?.id
+        Boolean(group && user && group.ownerId === user.id)
 
     const isMember =
-        members.some(
-            (member) =>
-                member.userId ===
-                user?.id,
+        members.some(member =>
+            member.userId === user?.id,
         )
 
+    const busy =
+        actionLoading || requestActionId !== null
+
+    function refreshGroup() {
+        setRefreshKey(current => current + 1)
+    }
+
     async function handleJoin() {
-        if (!groupId) {
-            return
-        }
+        if (!groupId || busy) return
 
         try {
             setActionLoading(true)
             setError(null)
 
-            await joinGroup(
-                groupId,
-            )
+            await joinGroup(groupId)
 
-            setRefreshKey(
-                (current) =>
-                    current + 1,
-            )
+            refreshGroup()
+
         } catch (error) {
             setError(
                 getApiErrorMessage(
                     error,
-                    group?.visibility ===
-                    "PRIVATE"
+                    group?.visibility === "PRIVATE"
                         ? "Could not send the join request."
                         : "Could not join this study group.",
                 ),
@@ -278,25 +265,16 @@ export default function GroupDetailPage() {
     }
 
     async function handleLeave() {
-        if (
-            !groupId ||
-            !group
-        ) {
-            return
-        }
+        if (!groupId || !group || busy) return
 
         try {
             setActionLoading(true)
             setError(null)
 
-            await leaveGroup(
-                groupId,
-            )
+            await leaveGroup(groupId)
 
-            setRefreshKey(
-                (current) =>
-                    current + 1,
-            )
+            refreshGroup()
+
         } catch (error) {
             setError(
                 getApiErrorMessage(
@@ -310,30 +288,22 @@ export default function GroupDetailPage() {
     }
 
     async function handleDelete() {
-        if (!groupId) {
-            return
-        }
+        if (!groupId || busy) return
 
-        const confirmed =
-            window.confirm(
-                "Are you sure you want to delete this study group?",
-            )
+        const confirmed = window.confirm(
+            "Are you sure you want to delete this study group?",
+        )
 
-        if (!confirmed) {
-            return
-        }
+        if (!confirmed) return
 
         try {
             setActionLoading(true)
             setError(null)
 
-            await deleteGroup(
-                groupId,
-            )
+            await deleteGroup(groupId)
 
-            navigate(
-                "/groups",
-            )
+            navigate("/groups")
+
         } catch (error) {
             setError(
                 getApiErrorMessage(
@@ -346,18 +316,11 @@ export default function GroupDetailPage() {
         }
     }
 
-    async function handleApprove(
-        requestId: string,
-    ) {
-        if (!groupId) {
-            return
-        }
+    async function handleApprove(requestId: string) {
+        if (!groupId || busy) return
 
         try {
-            setRequestActionId(
-                requestId,
-            )
-
+            setRequestActionId(requestId)
             setError(null)
 
             await approveJoinRequest(
@@ -365,10 +328,8 @@ export default function GroupDetailPage() {
                 requestId,
             )
 
-            setRefreshKey(
-                (current) =>
-                    current + 1,
-            )
+            refreshGroup()
+
         } catch (error) {
             setError(
                 getApiErrorMessage(
@@ -377,24 +338,15 @@ export default function GroupDetailPage() {
                 ),
             )
         } finally {
-            setRequestActionId(
-                null,
-            )
+            setRequestActionId(null)
         }
     }
 
-    async function handleReject(
-        requestId: string,
-    ) {
-        if (!groupId) {
-            return
-        }
+    async function handleReject(requestId: string) {
+        if (!groupId || busy) return
 
         try {
-            setRequestActionId(
-                requestId,
-            )
-
+            setRequestActionId(requestId)
             setError(null)
 
             await rejectJoinRequest(
@@ -402,10 +354,8 @@ export default function GroupDetailPage() {
                 requestId,
             )
 
-            setRefreshKey(
-                (current) =>
-                    current + 1,
-            )
+            refreshGroup()
+
         } catch (error) {
             setError(
                 getApiErrorMessage(
@@ -414,52 +364,33 @@ export default function GroupDetailPage() {
                 ),
             )
         } finally {
-            setRequestActionId(
-                null,
-            )
+            setRequestActionId(null)
         }
-    }
-
-    function handleOpenStudyRoom() {
-        if (!groupId) {
-            return
-        }
-
-        navigate(
-            `/groups/${groupId}/room`,
-        )
     }
 
     function renderPrimaryAction() {
-        if (!group) {
+        if (!group || loadFailed) {
             return null
         }
 
         if (isMember) {
             return (
                 <Button
-                    onClick={
-                        handleOpenStudyRoom
+                    render={
+                        <Link to={`/rooms/${group.id}`} />
                     }
                 >
                     <DoorOpen />
-                    Open Study Room
+                    Open study room
                 </Button>
             )
         }
 
-        if (
-            group.visibility ===
-            "PUBLIC"
-        ) {
+        if (group.visibility === "PUBLIC") {
             return (
                 <Button
-                    disabled={
-                        actionLoading
-                    }
-                    onClick={
-                        handleJoin
-                    }
+                    disabled={busy}
+                    onClick={() => void handleJoin()}
                 >
                     <UserPlus />
 
@@ -470,15 +401,9 @@ export default function GroupDetailPage() {
             )
         }
 
-        if (
-            myJoinRequest?.status ===
-            "PENDING"
-        ) {
+        if (myJoinRequest?.status === "PENDING") {
             return (
-                <Button
-                    disabled
-                    variant="outline"
-                >
+                <Button disabled variant="outline">
                     <Clock3 />
                     Request pending
                 </Button>
@@ -487,12 +412,8 @@ export default function GroupDetailPage() {
 
         return (
             <Button
-                disabled={
-                    actionLoading
-                }
-                onClick={
-                    handleJoin
-                }
+                disabled={busy}
+                onClick={() => void handleJoin()}
             >
                 <UserPlus />
 
@@ -507,9 +428,11 @@ export default function GroupDetailPage() {
 
     if (loading) {
         return (
-            <p className="text-muted-foreground">
-                Loading group...
-            </p>
+            <div className="space-y-4">
+                <Skeleton className="h-9 w-32" />
+                <Skeleton className="h-60 rounded-xl" />
+                <Skeleton className="h-72 rounded-xl" />
+            </div>
         )
     }
 
@@ -518,210 +441,267 @@ export default function GroupDetailPage() {
             <Card>
                 <CardHeader>
                     <CardTitle>
-                        Study group
+                        Study group unavailable
                     </CardTitle>
 
                     <CardDescription>
-                        {error ||
-                            "Study group not found."}
+                        {error || "Study group not found."}
                     </CardDescription>
                 </CardHeader>
 
-                <CardContent>
+                <CardContent className="flex flex-wrap gap-2">
                     <Button
                         variant="outline"
-                        onClick={() =>
-                            navigate(
-                                "/groups",
-                            )
-                        }
+                        render={<Link to="/groups" />}
                     >
+                        <ArrowLeft />
                         Back to groups
                     </Button>
+
+                    {groupId && (
+                        <Button onClick={refreshGroup}>
+                            Try again
+                        </Button>
+                    )}
                 </CardContent>
             </Card>
         )
     }
 
     const canSeeMembers =
-        group.visibility ===
-        "PUBLIC" ||
-        isMember
+        !loadFailed
+        && (
+            group.visibility === "PUBLIC"
+            || isMember
+        )
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                    <div className="flex flex-wrap items-center gap-3">
-                        <h1 className="text-3xl font-semibold tracking-tight">
-                            {
-                                group.name
-                            }
-                        </h1>
+        <div className="section-enter space-y-6">
 
-                        <span className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground">
-                            {group.visibility ===
-                            "PRIVATE" ? (
-                                <>
-                                    <Lock className="h-3 w-3" />
-                                    Private
-                                </>
-                            ) : (
-                                <>
-                                    <Globe2 className="h-3 w-3" />
-                                    Public
-                                </>
-                            )}
-                        </span>
+            <Button
+                variant="ghost"
+                className="text-muted-foreground"
+                render={<Link to="/groups" />}
+            >
+                <ArrowLeft />
+                Back to groups
+            </Button>
+
+            {/* Group identity */}
+
+            <Card className="gap-0 overflow-hidden py-0">
+                <div
+                    aria-hidden="true"
+                    className="h-20 border-b bg-primary/10 sm:h-28"
+                />
+
+                <CardContent className="px-5 pb-6 sm:px-7">
+                    <div className="-mt-6 w-fit rounded-xl border-4 border-card bg-card">
+                        <GroupIdentity
+                            id={group.id}
+                            name={group.name}
+                            size="lg"
+                        />
                     </div>
 
-                    <p className="mt-2 text-muted-foreground">
-                        {group.description ||
-                            "No description provided."}
-                    </p>
+                    <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1">
+                            <h1 className="break-words text-2xl font-semibold tracking-tight">
+                                {group.name}
+                            </h1>
 
-                    <p className="mt-2 text-sm text-muted-foreground">
-                        Created by{" "}
-                        {
-                            group.ownerUsername
-                        }
-                    </p>
-                </div>
+                            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                                {group.visibility === "PRIVATE" ? (
+                                    <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1">
+                                        <Lock className="size-3" />
+                                        Private group
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1.5 rounded-md bg-success/10 px-2 py-1 text-success">
+                                        <Globe2 className="size-3" />
+                                        Public group
+                                    </span>
+                                )}
 
-                <div className="flex flex-wrap gap-2">
-                    {
-                        renderPrimaryAction()
-                    }
+                                {canSeeMembers && (
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Users className="size-3.5" />
 
-                    {isMember &&
-                        !isOwner && (
-                            <Button
-                                variant="outline"
-                                disabled={
-                                    actionLoading
-                                }
-                                onClick={
-                                    handleLeave
-                                }
-                            >
-                                <UserMinus />
-                                Leave group
-                            </Button>
+                                        {members.length}{" "}
+
+                                        {members.length === 1
+                                            ? "member"
+                                            : "members"}
+                                    </span>
+                                )}
+                            </div>
+
+                            <p className="mt-4 max-w-2xl whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
+                                {group.description
+                                    || "No description provided."}
+                            </p>
+
+                            <p className="mt-3 text-xs text-muted-foreground">
+                                Created by{" "}
+
+                                <span className="font-medium text-foreground">
+                                    {group.ownerUsername}
+                                </span>
+                            </p>
+                        </div>
+
+                        {!loadFailed && (
+                            <div className="flex flex-wrap gap-2">
+                                {renderPrimaryAction()}
+
+                                {isMember && !isOwner && (
+                                    <Button
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() =>
+                                            void handleLeave()
+                                        }
+                                    >
+                                        <UserMinus />
+                                        Leave group
+                                    </Button>
+                                )}
+
+                                {isOwner && (
+                                    <Button
+                                        variant="destructive"
+                                        disabled={busy}
+                                        onClick={() =>
+                                            void handleDelete()
+                                        }
+                                    >
+                                        <Trash2 />
+                                        Delete group
+                                    </Button>
+                                )}
+                            </div>
                         )}
+                    </div>
+                </CardContent>
+            </Card>
 
-                    {isOwner && (
+            {error && (
+                <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm text-destructive"
+                >
+                    <p>{error}</p>
+
+                    {loadFailed && (
                         <Button
-                            variant="destructive"
-                            disabled={
-                                actionLoading
-                            }
-                            onClick={
-                                handleDelete
-                            }
+                            variant="outline"
+                            size="sm"
+                            onClick={refreshGroup}
                         >
-                            <Trash2 />
-                            Delete group
+                            Try again
                         </Button>
                     )}
                 </div>
-            </div>
-
-            {error && (
-                <p className="text-sm text-destructive">
-                    {error}
-                </p>
             )}
 
-            {group.visibility ===
-                "PRIVATE" &&
-                !isMember &&
-                !isOwner && (
+            {/* Private group access */}
+
+            {!loadFailed
+                && group.visibility === "PRIVATE"
+                && !isMember
+                && !isOwner && (
                     <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Lock className="h-5 w-5" />
-                                Private group
-                            </CardTitle>
+                        <CardContent className="flex items-start gap-4">
+                            <div className="icon-tile icon-tile-primary">
+                                <Lock className="size-5" />
+                            </div>
 
-                            <CardDescription>
-                                Request access
-                                to enter this
-                                group's Study
-                                Room.
-                            </CardDescription>
-                        </CardHeader>
+                            <div className="min-w-0 space-y-2">
+                                <h2 className="font-semibold">
+                                    Private group
+                                </h2>
 
-                        {myJoinRequest && (
-                            <CardContent>
                                 <p className="text-sm text-muted-foreground">
-                                    Request
-                                    status:{" "}
-                                    <span className="font-medium text-foreground">
-                                        {
-                                            myJoinRequest.status
-                                        }
-                                    </span>
+                                    Request access to join this group's
+                                    study room and view its members.
                                 </p>
-                            </CardContent>
-                        )}
+
+                                {myJoinRequest && (
+                                    <div className="inline-flex items-center gap-2 rounded-md bg-muted px-2.5 py-1.5 text-xs">
+                                        <Clock3 className="size-3.5 text-muted-foreground" />
+
+                                        Request status:{" "}
+
+                                        <span className="font-medium">
+                                            {myJoinRequest.status}
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                        </CardContent>
                     </Card>
                 )}
 
-            {isOwner &&
-                group.visibility ===
-                "PRIVATE" && (
+            {/* Owner approval queue */}
+
+            {!loadFailed
+                && isOwner
+                && group.visibility === "PRIVATE" && (
                     <Card>
                         <CardHeader>
-                            <CardTitle>
-                                Join requests
-                            </CardTitle>
+                            <div className="flex items-center gap-3">
+                                <div className="icon-tile icon-tile-primary">
+                                    <UserPlus className="size-5" />
+                                </div>
 
-                            <CardDescription>
-                                Review users
-                                requesting
-                                access to this
-                                Study Room.
-                            </CardDescription>
+                                <div>
+                                    <CardTitle>
+                                        Join requests
+                                    </CardTitle>
+
+                                    <CardDescription className="mt-1">
+                                        {pendingRequests.length} pending requests
+                                    </CardDescription>
+                                </div>
+                            </div>
                         </CardHeader>
 
-                        <CardContent className="space-y-3">
-                            {pendingRequests.length ===
-                            0 ? (
-                                <p className="text-sm text-muted-foreground">
-                                    No pending
-                                    join requests.
+                        <CardContent>
+                            {pendingRequests.length === 0 ? (
+                                <p className="py-5 text-center text-sm text-muted-foreground">
+                                    No pending join requests.
                                 </p>
                             ) : (
-                                pendingRequests.map(
-                                    (
-                                        request,
-                                    ) => (
+                                <div className="divide-y">
+                                    {pendingRequests.map(request => (
                                         <div
-                                            key={
-                                                request.id
-                                            }
-                                            className="flex flex-col gap-3 border-b pb-3 last:border-0 sm:flex-row sm:items-center sm:justify-between"
+                                            key={request.id}
+                                            className="flex flex-wrap items-center justify-between gap-3 py-3"
                                         >
-                                            <div>
-                                                <p className="font-medium">
-                                                    {
-                                                        request.username
-                                                    }
-                                                </p>
+                                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                                                <Avatar className="size-10 shrink-0">
+                                                    <AvatarFallback className="bg-accent font-semibold text-accent-foreground">
+                                                        {request.username
+                                                            .slice(0, 2)
+                                                            .toUpperCase()}
+                                                    </AvatarFallback>
+                                                </Avatar>
 
-                                                <p className="text-sm text-muted-foreground">
-                                                    Pending
-                                                    approval
-                                                </p>
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-sm font-medium">
+                                                        {request.username}
+                                                    </p>
+
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        Pending approval
+                                                    </p>
+                                                </div>
                                             </div>
 
-                                            <div className="flex gap-2">
+                                            <div className="flex shrink-0 gap-2">
                                                 <Button
                                                     size="sm"
-                                                    disabled={
-                                                        requestActionId ===
-                                                        request.id
-                                                    }
+                                                    disabled={busy}
                                                     onClick={() =>
                                                         void handleApprove(
                                                             request.id,
@@ -735,10 +715,7 @@ export default function GroupDetailPage() {
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
-                                                    disabled={
-                                                        requestActionId ===
-                                                        request.id
-                                                    }
+                                                    disabled={busy}
                                                     onClick={() =>
                                                         void handleReject(
                                                             request.id,
@@ -750,56 +727,74 @@ export default function GroupDetailPage() {
                                                 </Button>
                                             </div>
                                         </div>
-                                    ),
-                                )
+                                    ))}
+                                </div>
                             )}
                         </CardContent>
                     </Card>
                 )}
 
+            {/* Member list */}
+
             {canSeeMembers && (
                 <Card>
                     <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <Users className="h-5 w-5" />
-                            Members
-                        </CardTitle>
+                        <div className="flex items-center gap-3">
+                            <div className="icon-tile icon-tile-info">
+                                <Users className="size-5" />
+                            </div>
 
-                        <CardDescription>
-                            {members.length}{" "}
-                            member
-                            {members.length ===
-                            1
-                                ? ""
-                                : "s"}
-                        </CardDescription>
+                            <div>
+                                <CardTitle>
+                                    Members
+                                </CardTitle>
+
+                                <CardDescription className="mt-1">
+                                    {members.length}{" "}
+
+                                    {members.length === 1
+                                        ? "member"
+                                        : "members"}
+                                </CardDescription>
+                            </div>
+                        </div>
                     </CardHeader>
 
-                    <CardContent className="space-y-3">
-                        {members.map(
-                            (member) => (
+                    <CardContent>
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {members.map(member => (
                                 <div
-                                    key={
-                                        member.userId
-                                    }
-                                    className="flex items-center justify-between border-b pb-3 last:border-0"
+                                    key={member.userId}
+                                    className="flex min-w-0 items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/40"
                                 >
-                                    <div>
-                                        <p className="font-medium">
-                                            {
-                                                member.username
-                                            }
+                                    <Avatar className="size-10 shrink-0">
+                                        <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                                            {member.username
+                                                .slice(0, 2)
+                                                .toUpperCase()}
+                                        </AvatarFallback>
+                                    </Avatar>
+
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm font-medium">
+                                            {member.username}
                                         </p>
 
-                                        <p className="text-sm text-muted-foreground">
-                                            {
-                                                member.role
-                                            }
+                                        <p
+                                            className={`mt-0.5 text-xs ${
+                                                member.role === "OWNER"
+                                                    ? "font-medium text-primary"
+                                                    : "text-muted-foreground"
+                                            }`}
+                                        >
+                                            {member.role === "OWNER"
+                                                ? "Group owner"
+                                                : "Member"}
                                         </p>
                                     </div>
                                 </div>
-                            ),
-                        )}
+                            ))}
+                        </div>
                     </CardContent>
                 </Card>
             )}
